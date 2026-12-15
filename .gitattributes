@@ -1,0 +1,8 @@
+# Store and check out every text file with Windows (CRLF) line endings.
+# Windows-only project; also keeps PowerShell 5.1 and editors consistent.
+* text=auto eol=crlf
+
+# Never touch binary files.
+*.png  binary
+*.ico  binary
+*.zip  binary
