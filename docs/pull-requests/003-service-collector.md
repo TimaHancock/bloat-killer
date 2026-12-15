@@ -38,7 +38,7 @@ CIM doesn't reliably expose these, but the services console (`services.msc`) sho
 - The startup collector (PR 004) reuses it for Run keys.
 - It reads only. It opens keys read-only and never creates, writes or deletes them.
 
-Cost: about one registry read per service, plus one more for each `svchost` service. That's roughly 400 fast reads, probably 1–2 s on 5.1. The PR notes will report the timing from the mocked run, but the real speed is something you'll see in your own run.
+Cost: about one registry read per service, plus one more for each `svchost` service. That's roughly 400 fast reads, probably 1–2 s on 5.1. Only your own run (§8) will show the real speed. Mocked tests can't measure it.
 
 ---
 
