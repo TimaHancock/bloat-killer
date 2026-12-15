@@ -1,6 +1,6 @@
 # PR 001 — Module scaffold
 
-**Status:** 🟡 Plan, awaiting review (no code written yet)
+**Status:** 🔵 Plan approved; implemented on branch `pr/001-module-scaffold`; awaiting code review
 **Phase:** 1 (skeleton + collectors)
 **Goal:** An empty module that imports cleanly on PowerShell 5.1 and 7, has one harmless command you can run, and has test and lint tooling, so every later PR has a base to build on.
 
@@ -159,7 +159,29 @@ Get-Help Get-BloatEnvironment -Full      # help text renders
 3. **PSGallery:** can your machine reach the PowerShell Gallery to install Pester 5 and PSScriptAnalyzer, or do they need to come from an internal repository?
 
 ## 9. Review checklist
-- [ ] Files and folder placement make sense
-- [ ] Conventions in §3.5 accepted
-- [ ] Test list in §5 is enough for a scaffold
-- [ ] Questions in §8 answered
+- [x] Files and folder placement make sense
+- [x] Conventions in §3.5 accepted
+- [x] Test list in §5 is enough for a scaffold
+- [x] Questions in §8 answered (git: yes; names: OK; PSGallery: works)
+
+---
+
+## 10. Implementation notes (deviations from the plan)
+
+| # | Change | Why |
+|---|---|---|
+| 1 | The test runner is **pinned to Pester 5.x** (≥5.5, <6), and the install hint adds `-MaximumVersion 5.99` | Pester 6.3 is also installed on this machine, and the suite hasn't been checked against 6 yet |
+| 2 | The runner **stops with a clear message** if a different Pester version's .NET assembly is already loaded | Linting the tests auto-loaded Pester 6. .NET can't unload it, so Pester 5 then failed with confusing errors. Tested on purpose: the guard fires |
+| 3 | `$PSScriptRoot`-based defaults moved out of `param()` and into the script body (both build scripts) | PowerShell 5.1 leaves `$PSScriptRoot` empty while it evaluates parameter defaults (found when running on 5.1) |
+| 4 | Linter: `IgnoreAssignmentOperatorInsideHashTable = $true` | Keeps the lined-up `=` signs in hashtables (easier to read) without warnings |
+| 5 | Loader uses `} catch {` | Required by the agreed same-line brace style (`PSPlaceCloseBrace`) |
+| 6 | `SuppressMessageAttribute` for `PSAvoidUsingWriteHost` in the build scripts, and for `PSUseDeclaredVarsMoreThanAssignments` in `Module.Tests.ps1` | Coloured console output is the purpose of the build scripts; the test variables are a known Pester `-ForEach` false positive. Both carry a written justification |
+| 7 | **Additional tests:** the convention checks parse *every* function file (public **and** private) with the PowerShell parser: one function per file, name = file name, help with synopsis and example, `[CmdletBinding()]`. There's also an **ASCII-only** check on every `.ps1/.psm1/.psd1` | Enforces §3.5 automatically for all later PRs. Non-ASCII characters (em dashes, arrows) are garbled when 5.1 reads a file saved without a BOM |
+
+### Results
+| Check | PowerShell 7.7.1 | Windows PowerShell 5.1 |
+|---|---|---|
+| `build\Invoke-Tests.ps1` | ✅ 25 / 25 passed | ✅ 25 / 25 passed |
+| `build\Invoke-Lint.ps1` on `src`, `build`, `tests` | ✅ no findings | n/a (PSScriptAnalyzer is installed for PS 7) |
+
+`Get-BloatEnvironment` was **not** run against the live session by the AI. Only the mocked tests were run. Running it for real is your step in §6.

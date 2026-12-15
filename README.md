@@ -1,0 +1,37 @@
+# Bloat Killer
+
+A PowerShell module that finds resource-wasting processes, services, startup items and scheduled tasks, explains what each one is and where it came from, and disables bloat in a way you can undo.
+
+> **Status:** early development (0.1.0). It currently contains only the module scaffold. See [PLAN.md](PLAN.md) for the roadmap and [docs/pull-requests/](docs/pull-requests/) for each change.
+
+## Requirements
+- Windows PowerShell 5.1 or PowerShell 7
+- For development: Pester 5.5+ (5.x) and PSScriptAnalyzer
+
+```powershell
+Install-Module Pester -MinimumVersion 5.5 -MaximumVersion 5.99 -Scope CurrentUser -Force -SkipPublisherCheck
+Install-Module PSScriptAnalyzer -Scope CurrentUser -Force
+```
+
+## Use
+```powershell
+Import-Module .\src\BloatKiller\BloatKiller.psd1 -Force
+Get-BloatEnvironment
+```
+
+## Develop
+```powershell
+.\build\Invoke-Tests.ps1   # unit tests (all system calls are mocked)
+.\build\Invoke-Lint.ps1    # PSScriptAnalyzer
+```
+
+## Layout
+| Path | Contents |
+|---|---|
+| `src/BloatKiller/Public` | Exported commands |
+| `src/BloatKiller/Private` | Internal helpers: `Adapters` (system-call wrappers), `Collectors`, `Enrich`, `Engine`, `Actions`, `Report` |
+| `src/BloatKiller/Data` | Rule files (known bloat, protected list) |
+| `tests/Unit` | Pester tests, laid out like `src/` |
+| `tests/Fixtures` | Made-up test data |
+| `build` | Test and lint scripts |
+| `docs/pull-requests` | One plan per PR |
