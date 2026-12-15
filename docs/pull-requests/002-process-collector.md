@@ -163,7 +163,8 @@ $procs = & (Get-Module BloatKiller) { Get-BkProcess }
 
 $procs | Sort-Object CpuPercent -Descending | Select-Object -First 10 Name, ProcessId, CpuPercent, WorkingSetMB
 $procs | Sort-Object WorkingSetMB -Descending | Select-Object -First 10 Name, WorkingSetMB, PrivateMB, ChildCount
-$procs | Where-Object { -not $_.Path } | Measure-Object     # compare: normal window vs elevated (fewer when elevated)
+($procs | Where-Object { -not $_.Path }).Count             # processes whose path Windows hides: fewer when elevated, never zero
+$procs | Measure-Object -Property WorkingSetMB -Sum -Average -Maximum   # memory totals in MB
 ```
 **Compare against Task Manager → Details tab.** Right-click a column header → *Select columns* → add **PID**, **Command line**, **Working set (memory)** and **CPU time**. `WorkingSetMB` ≈ the *Working set* column ÷ 1024. `CpuPercent` should roughly match the *CPU* column for busy processes. It won't match exactly, because the two are sampled at different moments.
 
