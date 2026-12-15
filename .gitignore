@@ -1,0 +1,14 @@
+# Test and lint output
+testResults.xml
+coverage.xml
+*.log
+
+# Local runtime output: machine-specific, never commit
+reports/
+journal/
+src/BloatKiller/Data/user-overrides.json
+
+# Editor and OS
+.vscode/*
+!.vscode/extensions.json
+Thumbs.db
