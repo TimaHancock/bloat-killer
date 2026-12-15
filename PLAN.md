@@ -188,7 +188,7 @@ Default **protected** list: Defender and third-party EDR/AV, Intune/SCCM/Workspa
 ---
 
 ## 8. Testing without seeing the machine
-- Every system call goes through `Private/SystemAdapters.ps1`; Pester mocks those wrappers.
+- Every call that **reads or changes system state** goes through a function in `src/BloatKiller/Private/Adapters/`, and Pester mocks those functions. Searching that folder therefore lists everything the tool can touch. Plain utilities (`Get-Date`, `Start-Sleep`) are mocked directly.
 - `Tests/Fixtures/*.json` hold **made-up** items (e.g. `FakeVendorUpdater.exe`, `scvhost.exe` in `%Temp%`, an Office app starting `powershell -enc`).
 - You do the first live runs, with `-WhatIf`. Share only the cards you choose, using `-Redact`.
 

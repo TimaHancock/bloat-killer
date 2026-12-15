@@ -1,6 +1,6 @@
 # PR 002 — Process collector + .gitattributes
 
-**Status:** 🟡 Plan, awaiting review (no code written yet)
+**Status:** 🔵 Plan approved; implemented on branch `pr/002-process-collector`; awaiting code review
 **Branch:** `pr/002-process-collector`
 **Phase:** 1 (skeleton + collectors)
 **Goal:** A read-only function that takes a snapshot of every running process, with the facts later phases need: identity, parent, resource use, and current and average CPU. Plus line-ending housekeeping.
@@ -175,8 +175,39 @@ $procs | Where-Object { -not $_.Path } | Measure-Object     # compare: normal wi
 3. Is it OK to **drop** processes that exit during sampling (rather than list them with partial data)?
 
 ## 9. Review checklist
-- [ ] `.gitattributes` approach OK (CRLF everywhere, renormalize commit)
-- [ ] Output properties in §2.5 are the right set
-- [ ] Edge cases in §2.4 are complete
-- [ ] Test list in §4 is enough
-- [ ] Questions in §8 answered
+- [x] `.gitattributes` approach OK (CRLF everywhere, renormalize commit)
+- [x] Output properties in §2.5 are the right set
+- [x] Edge cases in §2.4 are complete
+- [x] Test list in §4 is enough
+- [x] Questions in §8 answered (1 s default; owner deferred; exited processes dropped)
+
+---
+
+## 10. Implementation notes (deviations from the plan)
+
+| # | Change | Why |
+|---|---|---|
+| 1 | Renormalize changed **no** files in the repo. Instead, the working tree was checked out again so files on disk are CRLF | Your global `core.autocrlf` already stored files with LF inside Git; only the copies on disk were LF. Git may still print the warning once for files I create (my editor writes LF), and they become CRLF on the next checkout |
+| 2 | CPU % divides by the **measured** time between snapshots, falling back to `-SampleSeconds` if the clock didn't move forward | The queries themselves take time (around 100–300 ms), so assuming exactly 1 s would overstate CPU %. The fallback avoids dividing by zero after a clock adjustment |
+| 3 | CPU % is `$null` if CPU time went *down* between snapshots | Shouldn't happen for the same process; a defensive check so it never reports negative CPU |
+| 4 | An extra small test file for `Get-BkProcessorCount` | Every adapter gets a test |
+| 5 | Adapter test uses `$PesterBoundParameters` instead of `$PSBoundParameters` | Inside a Pester parameter filter, `$PSBoundParameters` doesn't include common parameters like `-ErrorAction` |
+| 6 | **Fixture fix found by mutation testing.** The old PID-5500 process now has *less* CPU than the new one | First version: deliberately breaking the PID+CreationDate match didn't fail any test, because the bogus difference was negative and the check in #3 hid it. Now a PID-only match would give a believable but wrong 10%, and the test catches it |
+| 7 | Module version **0.1.0 → 0.2.0** | New behaviour (collector) |
+
+### Mutation check
+I broke the code on purpose, three times, to prove the tests catch each edge case. Each break was reverted afterwards:
+
+| Deliberate bug | Test that failed |
+|---|---|
+| Match snapshots on PID only | `does not compare a reused PID with the old process` |
+| Count all children regardless of start time | `does not count an older orphan as a child of the process that reused its parent PID` |
+| Remove the negative-CPU check | `leaves CpuPercent empty instead of reporting a negative value` |
+
+### Results
+| Check | PowerShell 7.7.1 | Windows PowerShell 5.1 |
+|---|---|---|
+| `build\Invoke-Tests.ps1` | ✅ 75 / 75 | ✅ 75 / 75 |
+| `build\Invoke-Lint.ps1` (`src`, `build`, `tests`) | ✅ no findings | n/a |
+
+`Get-BkProcess` was **not** run against real processes by the AI. That's your step in §7.

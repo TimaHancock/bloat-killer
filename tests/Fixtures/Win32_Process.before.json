@@ -1,0 +1,98 @@
+[
+  {
+    "_note": "System Idle Process: must be excluded from output",
+    "ProcessId": 0, "ParentProcessId": 0, "Name": "System Idle Process",
+    "ExecutablePath": null, "CommandLine": null, "CreationDate": null, "SessionId": 0,
+    "KernelModeTime": 900000000000, "UserModeTime": 0,
+    "WorkingSetSize": 8192, "PrivatePageCount": 0, "HandleCount": 0, "ThreadCount": 8
+  },
+  {
+    "ProcessId": 4, "ParentProcessId": 0, "Name": "System",
+    "ExecutablePath": null, "CommandLine": null, "CreationDate": "2026-12-15T08:00:00", "SessionId": 0,
+    "KernelModeTime": 600000000, "UserModeTime": 0,
+    "WorkingSetSize": 1048576, "PrivatePageCount": 204800, "HandleCount": 5000, "ThreadCount": 250
+  },
+  {
+    "ProcessId": 700, "ParentProcessId": 600, "Name": "services.exe",
+    "ExecutablePath": "C:\\Windows\\System32\\services.exe", "CommandLine": "C:\\Windows\\system32\\services.exe",
+    "CreationDate": "2026-12-15T08:00:05", "SessionId": 0,
+    "KernelModeTime": 50000000, "UserModeTime": 50000000,
+    "WorkingSetSize": 10485760, "PrivatePageCount": 5242880, "HandleCount": 900, "ThreadCount": 10
+  },
+  {
+    "ProcessId": 1000, "ParentProcessId": 700, "Name": "svchost.exe",
+    "ExecutablePath": "C:\\Windows\\System32\\svchost.exe", "CommandLine": "C:\\Windows\\system32\\svchost.exe -k DcomLaunch -p",
+    "CreationDate": "2026-12-15T08:00:10", "SessionId": 0,
+    "KernelModeTime": 10000000, "UserModeTime": 10000000,
+    "WorkingSetSize": 20971520, "PrivatePageCount": 10485760, "HandleCount": 1500, "ThreadCount": 20
+  },
+  {
+    "ProcessId": 1100, "ParentProcessId": 700, "Name": "svchost.exe",
+    "ExecutablePath": "C:\\Windows\\System32\\svchost.exe", "CommandLine": "C:\\Windows\\system32\\svchost.exe -k netsvcs -p",
+    "CreationDate": "2026-12-15T08:00:11", "SessionId": 0,
+    "KernelModeTime": 20000000, "UserModeTime": 20000000,
+    "WorkingSetSize": 31457280, "PrivatePageCount": 15728640, "HandleCount": 2000, "ThreadCount": 30
+  },
+  {
+    "ProcessId": 3000, "ParentProcessId": 2900, "Name": "explorer.exe",
+    "ExecutablePath": "C:\\Windows\\explorer.exe", "CommandLine": "C:\\Windows\\Explorer.EXE",
+    "CreationDate": "2026-12-15T08:01:00", "SessionId": 1,
+    "KernelModeTime": 100000000, "UserModeTime": 100000000,
+    "WorkingSetSize": 157286400, "PrivatePageCount": 104857600, "HandleCount": 3000, "ThreadCount": 80
+  },
+  {
+    "_note": "Main worked example: 71.5 s CPU before, 72.0 s after",
+    "ProcessId": 4812, "ParentProcessId": 3000, "Name": "FakeVendorUpdater.exe",
+    "ExecutablePath": "C:\\Program Files\\FakeVendor\\FakeVendorUpdater.exe",
+    "CommandLine": "\"C:\\Program Files\\FakeVendor\\FakeVendorUpdater.exe\" /background",
+    "CreationDate": "2026-12-15T09:00:01", "SessionId": 1,
+    "KernelModeTime": 300000000, "UserModeTime": 415000000,
+    "WorkingSetSize": 104857600, "PrivatePageCount": 52428800, "HandleCount": 412, "ThreadCount": 18
+  },
+  {
+    "ProcessId": 4900, "ParentProcessId": 4812, "Name": "FakeVendorHelper.exe",
+    "ExecutablePath": "C:\\Program Files\\FakeVendor\\FakeVendorHelper.exe", "CommandLine": "FakeVendorHelper.exe --child 1",
+    "CreationDate": "2026-12-15T09:00:05", "SessionId": 1,
+    "KernelModeTime": 1000000, "UserModeTime": 1000000,
+    "WorkingSetSize": 5242880, "PrivatePageCount": 2097152, "HandleCount": 100, "ThreadCount": 4
+  },
+  {
+    "ProcessId": 4901, "ParentProcessId": 4812, "Name": "FakeVendorHelper.exe",
+    "ExecutablePath": "C:\\Program Files\\FakeVendor\\FakeVendorHelper.exe", "CommandLine": "FakeVendorHelper.exe --child 2",
+    "CreationDate": "2026-12-15T09:00:06", "SessionId": 1,
+    "KernelModeTime": 1000000, "UserModeTime": 1000000,
+    "WorkingSetSize": 5242880, "PrivatePageCount": 2097152, "HandleCount": 100, "ThreadCount": 4
+  },
+  {
+    "_note": "Access denied: path and command line unavailable",
+    "ProcessId": 5200, "ParentProcessId": 700, "Name": "FakeProtected.exe",
+    "ExecutablePath": null, "CommandLine": null,
+    "CreationDate": "2026-12-15T08:00:20", "SessionId": 0,
+    "KernelModeTime": 0, "UserModeTime": 0,
+    "WorkingSetSize": 2097152, "PrivatePageCount": 1048576, "HandleCount": 50, "ThreadCount": 2
+  },
+  {
+    "_note": "Exits between snapshots: must be dropped",
+    "ProcessId": 5300, "ParentProcessId": 3000, "Name": "FakeExiting.exe",
+    "ExecutablePath": "C:\\Temp\\FakeExiting.exe", "CommandLine": "FakeExiting.exe",
+    "CreationDate": "2026-12-15T09:59:00", "SessionId": 1,
+    "KernelModeTime": 1000000, "UserModeTime": 0,
+    "WorkingSetSize": 1048576, "PrivatePageCount": 1048576, "HandleCount": 10, "ThreadCount": 1
+  },
+  {
+    "_note": "Old owner of PID 5500: exits, and its PID is reused by FakeNewTenant.exe. CPU is LOWER than the new tenant's, so a PID-only match would give a plausible but wrong 10%",
+    "ProcessId": 5500, "ParentProcessId": 3000, "Name": "FakeOldTenant.exe",
+    "ExecutablePath": "C:\\Program Files\\FakeOld\\FakeOldTenant.exe", "CommandLine": "FakeOldTenant.exe",
+    "CreationDate": "2026-12-15T09:30:00", "SessionId": 1,
+    "KernelModeTime": 1000000, "UserModeTime": 0,
+    "WorkingSetSize": 1048576, "PrivatePageCount": 1048576, "HandleCount": 10, "ThreadCount": 1
+  },
+  {
+    "_note": "Orphan: child of FakeOldTenant.exe, started before FakeNewTenant.exe reused PID 5500",
+    "ProcessId": 5600, "ParentProcessId": 5500, "Name": "FakeOrphan.exe",
+    "ExecutablePath": "C:\\Program Files\\FakeOld\\FakeOrphan.exe", "CommandLine": "FakeOrphan.exe",
+    "CreationDate": "2026-12-15T09:45:00", "SessionId": 1,
+    "KernelModeTime": 0, "UserModeTime": 0,
+    "WorkingSetSize": 1048576, "PrivatePageCount": 1048576, "HandleCount": 10, "ThreadCount": 1
+  }
+]
