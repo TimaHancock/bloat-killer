@@ -9,7 +9,7 @@
     RootModule           = 'BloatKiller.psm1'
 
     # Semantic version: MAJOR.MINOR.PATCH. Bumped in each PR that changes behaviour.
-    ModuleVersion        = '0.6.1'
+    ModuleVersion        = '0.7.0'
 
     # Unique, permanent ID for this module. Never change it.
     GUID                 = '1cd96e4a-1840-4893-b9f2-f26c6f59a728'

@@ -33,6 +33,7 @@ BeforeAll {
     $script:HkcuCv = 'HKCU:\Software\Microsoft\Windows\CurrentVersion'
     $script:HklmNt = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
     $script:Ifeo = "$HklmNt\Image File Execution Options"
+    $script:Sad = 'HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData'
 
     function Invoke-Collector {
         InModuleScope BloatKiller { Get-BkStartup }
@@ -58,7 +59,7 @@ Describe 'Get-BkStartup' {
         $env:BK_TEST_ROOT = 'C:\FakeRoot'
 
         Mock -CommandName Get-BkRegistryKey -ModuleName BloatKiller -MockWith {
-            if ($Path -eq 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Policies\Explorer\Run') {
+            if ($Path -eq 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Policies\Explorer\Run' -or $Path -like '*\Contoso.FakeLocked_8fakepub01' -or $Path -like '*\SyncLocked') {
                 throw [System.UnauthorizedAccessException]::new('Access is denied.')
             }
             $script:RegistryByPath[$Path]
@@ -89,7 +90,7 @@ Describe 'Get-BkStartup' {
         }
 
         It 'returns one object per startup entry' {
-            $Result.Count | Should -Be 22
+            $Result.Count | Should -Be 30
         }
 
         It 'lists each location with the right Location, Scope and Is32Bit' {
@@ -99,6 +100,7 @@ Describe 'Get-BkStartup' {
                 'AppInit, Machine, True=1'
                 'IFEO, Machine, False=1'
                 'IFEO, Machine, True=1'
+                'PackagedApp, User, False=8'
                 'PolicyRun, Machine, False=1'
                 'Run, Machine, False=1'
                 'Run, Machine, True=1'
@@ -272,6 +274,84 @@ Describe 'Get-BkStartup' {
         }
     }
 
+    Context 'packaged (Store) apps' {
+        BeforeAll {
+            $script:Result = @(Invoke-Collector)
+            $script:Packaged = @($Result | Where-Object Location -eq 'PackagedApp')
+            function Get-Entry {
+                param([string] $Family, [string] $TaskId)
+                $script:Packaged | Where-Object Source -eq "$script:Sad\$Family\$TaskId"
+            }
+        }
+
+        It 'lists one entry per subkey with a State, skipping other subkeys and locked keys' {
+            ($Packaged.Source | Sort-Object) | Should -Be @(
+                "$Sad\Contoso.FakeChat_8fakepub01\FakeChatStartup"
+                "$Sad\Contoso.FakeNotes_8fakepub01\NotesStartup"
+                "$Sad\Fabrikam.FakeSync_9fakepub02\SyncDisabled"
+                "$Sad\Fabrikam.FakeSync_9fakepub02\SyncOddState"
+                "$Sad\Fabrikam.FakeSync_9fakepub02\SyncPolicyOff"
+                "$Sad\Fabrikam.FakeSync_9fakepub02\SyncPolicyOn"
+                "$Sad\Fabrikam.FakeSync_9fakepub02\SyncTextState"
+                "$Sad\MalformedFamily\Task"
+            )
+        }
+
+        It 'names an entry after its package' {
+            (Get-Entry 'Contoso.FakeChat_8fakepub01' 'FakeChatStartup').Name | Should -Be 'Contoso.FakeChat'
+            (Get-Entry 'MalformedFamily' 'Task').Name | Should -Be 'MalformedFamily'
+        }
+
+        It 'maps State <State> to IsEnabled = <Expected>' -ForEach @(
+            @{ State = '0 Disabled'; Family = 'Fabrikam.FakeSync_9fakepub02'; TaskId = 'SyncDisabled'; Expected = $false }
+            @{ State = '1 DisabledByUser'; Family = 'Contoso.FakeNotes_8fakepub01'; TaskId = 'NotesStartup'; Expected = $false }
+            @{ State = '2 Enabled'; Family = 'Contoso.FakeChat_8fakepub01'; TaskId = 'FakeChatStartup'; Expected = $true }
+            @{ State = '3 DisabledByPolicy'; Family = 'Fabrikam.FakeSync_9fakepub02'; TaskId = 'SyncPolicyOff'; Expected = $false }
+            @{ State = '4 EnabledByPolicy'; Family = 'Fabrikam.FakeSync_9fakepub02'; TaskId = 'SyncPolicyOn'; Expected = $true }
+            @{ State = '7 (not defined)'; Family = 'Fabrikam.FakeSync_9fakepub02'; TaskId = 'SyncOddState'; Expected = $null }
+            @{ State = 'text "2"'; Family = 'Fabrikam.FakeSync_9fakepub02'; TaskId = 'SyncTextState'; Expected = $null }
+        ) {
+            (Get-Entry $Family $TaskId).IsEnabled | Should -Be $Expected
+        }
+
+        It 'logs each unknown state' {
+            Should -Invoke Write-Verbose -ModuleName BloatKiller -Scope Context -Times 2 -Exactly -ParameterFilter {
+                $Message -like '*SyncOddState*' -or $Message -like '*SyncTextState*'
+            }
+        }
+
+        It 'logs the locked package and the locked entry' {
+            Should -Invoke Write-Verbose -ModuleName BloatKiller -Scope Context -Times 1 -Exactly -ParameterFilter { $Message -like "*\Contoso.FakeLocked_8fakepub01'*Access is denied*" }
+            Should -Invoke Write-Verbose -ModuleName BloatKiller -Scope Context -Times 1 -Exactly -ParameterFilter { $Message -like "*\SyncLocked'*Access is denied*" }
+        }
+
+        It 'fills the other fields as planned' {
+            $entry = Get-Entry 'Contoso.FakeChat_8fakepub01' 'FakeChatStartup'
+            $entry.Scope | Should -Be 'User'
+            $entry.Is32Bit | Should -BeFalse
+            $entry.Command | Should -BeNullOrEmpty
+            $entry.ExecutablePath | Should -BeNullOrEmpty
+            $entry.Arguments | Should -BeNullOrEmpty
+            $entry.IsQuoted | Should -BeFalse
+            $entry.DisabledAt | Should -BeNullOrEmpty
+            $entry.StartupApprovedPath | Should -BeNullOrEmpty
+        }
+    }
+
+    Context 'no packaged-app key' {
+        It 'lists no packaged entries and logs nothing about it' {
+            Mock -CommandName Get-BkRegistryKey -ModuleName BloatKiller -MockWith {
+                if ($Path -like '*\AppModel\SystemAppData*') {
+                    return $null
+                }
+                $script:RegistryByPath[$Path]
+            }
+            $result = @(Invoke-Collector)
+            @($result | Where-Object Location -eq 'PackagedApp').Count | Should -Be 0
+            Should -Invoke Write-Verbose -ModuleName BloatKiller -Times 0 -Exactly -ParameterFilter { $Message -like '*SystemAppData*' }
+        }
+    }
+
     Context 'registry reads' {
         # These two check calls rather than output on purpose: they prove the
         # collector reads only the planned locations (read-only, fixed scope).
@@ -288,6 +368,11 @@ Describe 'Get-BkStartup' {
                 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows NT\CurrentVersion\Image File Execution Options'
                 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\fake32.exe'
                 "$HklmNt\Windows", 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows NT\CurrentVersion\Windows'
+                $Sad
+                foreach ($family in 'Contoso.FakeChat_8fakepub01', 'Contoso.FakeNotes_8fakepub01', 'Fabrikam.FakeSync_9fakepub02', 'Contoso.FakeLocked_8fakepub01', 'Contoso.NoStartup_8fakepub01', 'MalformedFamily') { "$Sad\$family" }
+                "$Sad\Contoso.FakeChat_8fakepub01\FakeChatStartup", "$Sad\Contoso.FakeChat_8fakepub01\Schemas", "$Sad\Contoso.FakeNotes_8fakepub01\NotesStartup"
+                foreach ($entry in 'SyncDisabled', 'SyncPolicyOff', 'SyncPolicyOn', 'SyncOddState', 'SyncTextState', 'SyncLocked') { "$Sad\Fabrikam.FakeSync_9fakepub02\$entry" }
+                "$Sad\Contoso.NoStartup_8fakepub01\PersistedStorageItemTable", "$Sad\MalformedFamily\Task"
             )
             $script:ReadPaths = [System.Collections.Generic.List[string]]::new()
             Mock -CommandName Get-BkRegistryKey -ModuleName BloatKiller -MockWith {
