@@ -14,6 +14,7 @@ A Windows tool that finds programs, services, startup entries and scheduled task
 | **Every change can be undone** | Before each change, the tool saves the original state to a restore file. Changes disable things; they never delete or uninstall. |
 | **Protected list always wins** | Security, management and OS-critical components (EDR/AV, Intune/SCCM, VPN, Windows core) can never be selected. |
 | **Hand malware to security tools** | The tool *flags* likely malware and tells you to escalate it to EDR or your incident response process. It does not kill or delete it, so evidence is kept. |
+| **No kernel drivers** | Drivers are never collected, judged or disabled. Disabling the wrong one can stop Windows from booting. (Decided at the Epic 01 handoff.) |
 | **Fully offline** | The tool never sends file hashes or files to any online service. VirusTotal was dropped from scope because of licensing (§9). |
 
 ### Environment (confirmed)
@@ -73,6 +74,7 @@ bloat_killer/
 │   ├─ Public/                     commands you type (Invoke-BloatScan, Get-BloatInfo, ...)
 │   ├─ Private/                    internal; never exported
 │   │   ├─ Adapters/               thin wrappers around every system call (what tests mock)
+│   │   ├─ Helpers/                functions shared by collectors; they reach the system only through Adapters/ (e.g. Split-BkCommandLine, Read-BkRegistryKey)
 │   │   ├─ Collectors/             read-only: Get-BkProcess, Get-BkService, Get-BkStartup, Get-BkScheduledTask
 │   │   ├─ Enrich/                 Get-BkFileInfo, Get-BkOrigin, Get-BkLineage, Get-BkNetwork,
 │   │   │                          Get-BkIndicators, Get-BkReputation (Defender + Sysinternals only)
@@ -124,7 +126,7 @@ The aim is to answer four questions for any item: **What is it? Where did it com
 - **Location:** runs from `%Temp%`, `%AppData%`, `%Public%`, `ProgramData` root, the Recycle Bin, or a path with random-looking names
 - **Odd parents:** an Office app or browser starting a shell or script host, or `services.exe` starting something outside expected paths
 - **Abused built-in binaries:** `powershell -enc`, `mshta http…`, `rundll32` with an odd export, `regsvr32 /i:http`, `certutil -urlcache`, `wscript` running from Temp (`lolbins.json`)
-- **Persistence:** set up in unusual spots (IFEO debugger, Winlogon Shell/Userinit, AppInit_DLLs, WMI event subscriptions), or a single binary set up in 3 or more places
+- **Persistence:** set up in unusual spots (IFEO debugger, Winlogon Shell/Userinit, AppInit_DLLs; WMI event subscriptions deferred to a later phase at the Epic 01 handoff, so Autoruns covers them meanwhile), or a single binary set up in 3 or more places
 - **Network:** an unsigned process listening on a port, or connecting out with no installed-program owner
 - **Recent appearance:** binary created recently and not tied to any installed program
 - **Hidden:** no window, no version info, no Uninstall entry

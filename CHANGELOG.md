@@ -3,6 +3,57 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.7.1] - Unreleased
+
+### Added
+- Packaged startup entries get the display name Task Manager shows and the program they run (`ExecutablePath`), from the installed package's manifest. New adapters `Get-BkPackage` (GetPackagesByPackageFamily, GetPackagePathByFullName), `Get-BkFileText` and `Resolve-BkIndirectString` (SHLoadIndirectString), sharing `Initialize-BkNativeMethod`; new helpers `ConvertFrom-BkStartupTaskManifest` and `Select-BkMainPackage` (PR 009).
+
+### Changed
+- Packaged startup entries of apps not installed for the current user (leftover registry keys) are left out, with a verbose message. If the package or its manifest can't be read, the entry keeps the package name and no path; if only the display name can't be resolved, the next name is used and the path kept; a sparse package (external location) gets no path. `-Verbose` says why each time. A packaged entry is identified by `Source` alone, not `Source` + `Name` + `Command`: its name follows the display language (PR 009).
+
+## [0.7.0] - Unreleased
+
+### Added
+- Startup collector: packaged (Store/MSIX) apps that declare their own startup task, Location `PackagedApp`, read per user from `SystemAppData\<PackageFamilyName>\<TaskId>` (`State`). `IsEnabled` follows Task Manager (enabled, or enabled by policy; `$null` with a verbose message for an unknown state); `Name` is the package name until PR 009 adds the display name and program path. Found missing in Epic 01 test step 3 (PR 008).
+
+## [0.6.1] - Unreleased
+
+### Changed
+- One shared helper, `Read-BkRegistryKey`, reads a registry key and logs (with `-Verbose`) any key it cannot read; the service and startup collectors use it instead of their own copies. A service whose main key is unreadable still has its `Parameters` key read. The scheduled-task COM lookup keeps its own read, because an unreadable `InprocServer32` must leave the handler unknown rather than fall back to `LocalServer32` (PR 007).
+
+### Added
+- `Invoke-BloatScan -Verbose` shows how long each category took and how many items it found (PR 007).
+
+## [0.6.0] - Unreleased
+
+### Added
+- `Invoke-BloatScan` (public): runs the read-only process, service, startup and scheduled-task collectors and returns one `BloatKiller.ScanResult` with start time, duration, computer, elevation, the four lists and any collector errors. `-Category` picks collectors; `-SampleSeconds` sets the CPU sample. Refuses to run in 32-bit PowerShell on 64-bit Windows; warns when not elevated; one failing collector doesn't stop the others (PR 006).
+- `Test-BkIsWow64` adapter (private).
+- `BloatKiller.Format.ps1xml`: scan results display as a summary with counts.
+
+## [0.5.0] - Unreleased
+
+### Added
+- `Get-BkScheduledTask` (private collector): read-only snapshot of every scheduled task with state, hidden flag, account and elevation, triggers (kind, enabled, repetition) and actions, including the server behind COM handler tasks (InprocServer32, else LocalServer32). Per-user variables in a task's program are expanded only when it runs as the scanning user; a damaged task is skipped, not fatal (PR 005).
+- `Get-BkCimInstance` adapter: optional `-Namespace`.
+
+## [0.4.0] - Unreleased
+
+### Added
+- `Get-BkStartup` (private collector): read-only list of startup entries in Run, RunOnce and policy Run keys (64- and 32-bit), both Startup folders (shortcuts resolved), Winlogon Shell/Userinit, IFEO debuggers and AppInit DLLs, with the Task Manager enabled flag and the key that holds it (PR 004).
+- `Get-BkFolderFile` and `Get-BkShortcut` adapters (private, read-only).
+- `ConvertFrom-BkStartupApprovedValue` helper (private, no system access): decodes the StartupApproved enabled flag and the time an entry was disabled.
+- Shared test helper `tests/Shared/ConvertFrom-BkRegistryFixture.ps1`, now used by the service and startup collector tests.
+
+## [0.3.0] - Unreleased
+
+### Added
+- `Get-BkService` (private collector): read-only snapshot of every service, including delayed and trigger start, account, parsed binary path, svchost group and ServiceDll, per-user instances (by the registry `Type` bit), and required/dependent services, including members of required load-order groups (PR 003).
+- `Get-BkRegistryKey` adapter (private, read-only): returns `$null` for a missing key and throws when a key can't be read.
+- `Split-BkCommandLine` helper (private, no system access): splits command lines into executable path and arguments.
+- `ConvertTo-BkExpandedPath` helper (private, no system access): normalises a stored path (quotes, `\??\`, `\SystemRoot\`, `%VARIABLES%`) without splitting on spaces.
+- New folder `Private/Helpers/` for functions with no system access, shared by collectors.
+
 ## [0.2.0] - Unreleased
 
 ### Added

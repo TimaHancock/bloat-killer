@@ -33,9 +33,11 @@ Describe 'Get-BkCimInstance' {
             }
         }
 
-        It 'does not pass Property or Filter when they were not given' {
+        It 'does not pass Property, Filter or Namespace when they were not given' {
             Should -Invoke -CommandName Get-CimInstance -ModuleName BloatKiller -Times 1 -Exactly -Scope Context -ParameterFilter {
-                -not $PesterBoundParameters.ContainsKey('Property') -and -not $PesterBoundParameters.ContainsKey('Filter')
+                -not $PesterBoundParameters.ContainsKey('Property') -and
+                -not $PesterBoundParameters.ContainsKey('Filter') -and
+                -not $PesterBoundParameters.ContainsKey('Namespace')
             }
         }
     }
@@ -51,6 +53,21 @@ Describe 'Get-BkCimInstance' {
         It 'passes them through unchanged' {
             Should -Invoke -CommandName Get-CimInstance -ModuleName BloatKiller -Times 1 -Exactly -Scope Context -ParameterFilter {
                 $ClassName -eq 'Win32_Service' -and ($Property -join ',') -eq 'Name,State' -and $Filter -eq "Name = 'Spooler'"
+            }
+        }
+    }
+
+    Context 'with Namespace' {
+        BeforeAll {
+            Mock -CommandName Get-CimInstance -ModuleName BloatKiller -MockWith { 'fake result' }
+            InModuleScope BloatKiller {
+                Get-BkCimInstance -ClassName 'MSFT_ScheduledTask' -Namespace 'Root/Microsoft/Windows/TaskScheduler'
+            } | Out-Null
+        }
+
+        It 'passes it through unchanged' {
+            Should -Invoke -CommandName Get-CimInstance -ModuleName BloatKiller -Times 1 -Exactly -Scope Context -ParameterFilter {
+                $ClassName -eq 'MSFT_ScheduledTask' -and $Namespace -eq 'Root/Microsoft/Windows/TaskScheduler'
             }
         }
     }

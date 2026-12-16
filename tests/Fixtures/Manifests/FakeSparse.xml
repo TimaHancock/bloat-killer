@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made-up "sparse" package manifest for tests: gives a desktop app an identity; its program lives in the app's own folder. -->
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+         xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+         IgnorableNamespaces="uap5 uap10">
+  <Identity Name="Contoso.FakeChat" Publisher="CN=Contoso Fake" Version="1.2.3.0" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>Fake Chat (sparse)</DisplayName>
+    <uap10:AllowExternalContent>true</uap10:AllowExternalContent>
+  </Properties>
+  <Applications>
+    <Application Id="App" Executable="bin\FakeChat.exe" EntryPoint="Windows.FullTrustApplication">
+      <Extensions>
+        <uap5:Extension Category="windows.startupTask">
+          <uap5:StartupTask TaskId="FakeChatStartup" Enabled="true" DisplayName="Fake Chat" />
+        </uap5:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+</Package>

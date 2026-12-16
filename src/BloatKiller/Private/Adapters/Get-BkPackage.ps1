@@ -1,0 +1,76 @@
+function Get-BkPackage {
+    <#
+    .SYNOPSIS
+        Finds the installed package of a package family for the current user (read-only).
+
+    .DESCRIPTION
+        Adapter around two documented Windows APIs: GetPackagesByPackageFamily
+        and GetPackagePathByFullName. Returns plain data so tests can fake it.
+
+        Contract:
+          - Family installed for this user -> { FullName; InstallPath } of its
+            main package, as Select-BkMainPackage picks it (a family with only
+            resource packages throws).
+          - Family not installed           -> $null.
+          - Any other failure (a Windows error code, or Add-Type blocked) -> thrown.
+
+    .PARAMETER FamilyName
+        The package family name, Name_PublisherId.
+
+    .OUTPUTS
+        BloatKiller.Package, or $null.
+
+    .EXAMPLE
+        Get-BkPackage -FamilyName 'Contoso.FakeChat_8fakepub01'
+    #>
+    [CmdletBinding()]
+    [OutputType('BloatKiller.Package')]
+    param(
+        [Parameter(Mandatory = $true, Position = 0)]
+        [ValidateNotNullOrEmpty()]
+        [string] $FamilyName
+    )
+
+    Initialize-BkNativeMethod
+    $success = 0
+    $insufficientBuffer = 122
+    $noPackage = 15700    # APPMODEL_ERROR_NO_PACKAGE
+
+    # Two calls: the first asks how much room the names need.
+    [uint32] $count = 0
+    [uint32] $bufferLength = 0
+    $result = [BloatKiller.NativeMethods]::GetPackagesByPackageFamily($FamilyName, [ref] $count, $null, [ref] $bufferLength, $null)
+    if ($result -eq $noPackage -or ($result -eq $success -and $count -eq 0)) {
+        return $null
+    }
+    if ($result -ne $insufficientBuffer) {
+        throw "GetPackagesByPackageFamily failed for '$FamilyName' (error $result)."
+    }
+    $pointers = New-Object -TypeName 'IntPtr[]' -ArgumentList $count
+    $buffer = New-Object -TypeName 'char[]' -ArgumentList $bufferLength
+    $result = [BloatKiller.NativeMethods]::GetPackagesByPackageFamily($FamilyName, [ref] $count, $pointers, [ref] $bufferLength, $buffer)
+    if ($result -ne $success) {
+        throw "GetPackagesByPackageFamily failed for '$FamilyName' (error $result)."
+    }
+
+    # The buffer holds the full names one after another, each ending in a null.
+    $fullNames = @((New-Object -TypeName string -ArgumentList (, $buffer)).Split([char]0) | Where-Object { $_ })
+    $fullName = Select-BkMainPackage -FullName $fullNames -FamilyName $FamilyName
+
+    [uint32] $pathLength = 0
+    $result = [BloatKiller.NativeMethods]::GetPackagePathByFullName($fullName, [ref] $pathLength, $null)
+    if ($result -ne $insufficientBuffer) {
+        throw "GetPackagePathByFullName failed for '$fullName' (error $result)."
+    }
+    $path = New-Object -TypeName System.Text.StringBuilder -ArgumentList ([int] $pathLength)
+    $result = [BloatKiller.NativeMethods]::GetPackagePathByFullName($fullName, [ref] $pathLength, $path)
+    if ($result -ne $success) {
+        throw "GetPackagePathByFullName failed for '$fullName' (error $result)."
+    }
+
+    [pscustomobject]@{
+        PSTypeName  = 'BloatKiller.Package'
+        FullName    = $fullName
+        InstallPath = $path.ToString()
+    }
+}

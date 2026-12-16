@@ -1,0 +1,108 @@
+[
+  {
+    "_note": "Made-up tasks shaped like CIM MSFT_ScheduledTask rows: each nested object has exactly the properties of its CIM class, plus CimClass.CimClassName. State: 0 Unknown, 1 Disabled, 2 Queued, 3 Ready, 4 Running. RunLevel: 0 Limited, 1 Highest. FakeVendorTelemetry's trigger has no CimClass, only a CIM type name (_typeName, applied by the test), to exercise the fallback.",
+    "TaskName": "FakeVendorUpdateTask", "TaskPath": "\\FakeVendor\\", "State": 3,
+    "Author": "FakeVendor Inc.", "Description": "Keeps FakeVendor software up to date.",
+    "Actions": [
+      { "CimClass": { "CimClassName": "MSFT_TaskExecAction" }, "Id": null,
+        "Execute": "\"C:\\Program Files\\FakeVendor\\update.exe\"", "Arguments": "/check /silent", "WorkingDirectory": null }
+    ],
+    "Triggers": [
+      { "CimClass": { "CimClassName": "MSFT_TaskLogonTrigger" }, "Enabled": true, "Repetition": { "Interval": null, "Duration": null, "StopAtDurationEnd": false } },
+      { "CimClass": { "CimClassName": "MSFT_TaskDailyTrigger" }, "Enabled": true, "Repetition": { "Interval": "PT1H", "Duration": "P1D", "StopAtDurationEnd": false } }
+    ],
+    "Principal": { "UserId": "SYSTEM", "GroupId": null, "RunLevel": 1, "LogonType": 5 },
+    "Settings": { "Hidden": false, "Enabled": true }
+  },
+  {
+    "TaskName": "FakeVendorTelemetry", "TaskPath": "\\FakeVendor\\", "State": 1,
+    "Author": null, "Description": null,
+    "Actions": [
+      { "CimClass": { "CimClassName": "MSFT_TaskExecAction" }, "Id": null,
+        "Execute": "%BK_TEST_ROOT%\\FakeVendor\\telemetry.exe", "Arguments": null, "WorkingDirectory": "%BK_TEST_ROOT%\\FakeVendor" }
+    ],
+    "Triggers": [
+      { "_typeName": "Microsoft.Management.Infrastructure.CimInstance#Root/Microsoft/Windows/TaskScheduler/MSFT_TaskBootTrigger",
+        "Enabled": true, "Repetition": { "Interval": null, "Duration": null, "StopAtDurationEnd": false } }
+    ],
+    "Principal": { "UserId": "SYSTEM", "GroupId": null, "RunLevel": 0, "LogonType": 5 },
+    "Settings": { "Hidden": true, "Enabled": false }
+  },
+  {
+    "TaskName": "FakeComTask", "TaskPath": "\\Microsoft\\Windows\\FakeMaintenance\\", "State": 3,
+    "Author": "Microsoft Corporation", "Description": "Made-up maintenance task.",
+    "Actions": [
+      { "CimClass": { "CimClassName": "MSFT_TaskComHandlerAction" }, "Id": null,
+        "ClassId": "{11111111-2222-3333-4444-555555555555}", "Data": null }
+    ],
+    "Triggers": [
+      { "CimClass": { "CimClassName": "MSFT_TaskIdleTrigger" }, "Enabled": true, "Repetition": { "Interval": null, "Duration": null, "StopAtDurationEnd": false } }
+    ],
+    "Principal": { "UserId": null, "GroupId": "Users", "RunLevel": 0, "LogonType": 4 },
+    "Settings": { "Hidden": false, "Enabled": true }
+  },
+  {
+    "TaskName": "FakeOrphanCom", "TaskPath": "\\", "State": 4,
+    "Author": null, "Description": null,
+    "Actions": [
+      { "CimClass": { "CimClassName": "MSFT_TaskComHandlerAction" }, "Id": null,
+        "ClassId": "{99999999-8888-7777-6666-555555555555}", "Data": "fake" }
+    ],
+    "Triggers": [
+      { "CimClass": { "CimClassName": "MSFT_TaskTimeTrigger" }, "Enabled": true, "Repetition": { "Interval": "PT15M", "Duration": null, "StopAtDurationEnd": false } }
+    ],
+    "Principal": { "UserId": "FakeUser", "GroupId": null, "RunLevel": 0, "LogonType": 3 },
+    "Settings": { "Hidden": false, "Enabled": true }
+  },
+  {
+    "TaskName": "FakeOnDemand", "TaskPath": "\\", "State": "Queued",
+    "Author": null, "Description": null,
+    "Actions": [
+      { "CimClass": { "CimClassName": "MSFT_TaskExecAction" }, "Id": null,
+        "Execute": "C:\\Fake\\ondemand.exe", "Arguments": "  ", "WorkingDirectory": "" },
+      { "CimClass": { "CimClassName": "MSFT_TaskComHandlerAction" }, "Id": null,
+        "ClassId": "{22222222-3333-4444-5555-666666666666}", "Data": null }
+    ],
+    "Triggers": [],
+    "Principal": { "UserId": "FakeUser", "GroupId": null, "RunLevel": "Highest", "LogonType": 3 },
+    "Settings": { "Hidden": false, "Enabled": true }
+  },
+  {
+    "TaskName": "FakeEventTask", "TaskPath": "\\", "State": 3,
+    "Author": null, "Description": null,
+    "Actions": [
+      { "CimClass": { "CimClassName": "MSFT_TaskExecAction" }, "Id": null,
+        "Execute": "\"%BK_TEST_ROOT%\\Users\\%USERNAME%\\first.exe\"", "Arguments": "--event", "WorkingDirectory": null },
+      { "CimClass": { "CimClassName": "MSFT_TaskComHandlerAction" }, "Id": null,
+        "ClassId": "11111111-2222-3333-4444-555555555555", "Data": null },
+      { "CimClass": { "CimClassName": "MSFT_TaskSendEmail" }, "Id": null }
+    ],
+    "Triggers": [
+      { "CimClass": { "CimClassName": "MSFT_TaskEventTrigger" }, "Enabled": true, "Repetition": { "Interval": null, "Duration": null, "StopAtDurationEnd": false } },
+      { "CimClass": { "CimClassName": "MSFT_TaskSessionStateChangeTrigger" }, "Enabled": false, "Repetition": { "Interval": null, "Duration": null, "StopAtDurationEnd": false } },
+      { "CimClass": { "CimClassName": "MSFT_TaskTrigger" }, "Enabled": true, "Repetition": { "Interval": null, "Duration": null, "StopAtDurationEnd": false } },
+      { "CimClass": { "CimClassName": "MSFT_TaskWeeklyTrigger" }, "Enabled": true, "Repetition": { "Interval": null, "Duration": null, "StopAtDurationEnd": false } },
+      { "CimClass": { "CimClassName": "MSFT_TaskRegistrationTrigger" }, "Enabled": true, "Repetition": { "Interval": null, "Duration": null, "StopAtDurationEnd": false } }
+    ],
+    "Principal": { "UserId": "FAKEDOM\\FakeUser", "GroupId": null, "RunLevel": 0, "LogonType": 3 },
+    "Settings": { "Hidden": false, "Enabled": true }
+  },
+  {
+    "TaskName": "FakeBroken", "TaskPath": "\\", "State": 0,
+    "Author": null, "Description": null,
+    "Actions": [
+      { "CimClass": { "CimClassName": "MSFT_TaskExecAction" }, "Id": null,
+        "Execute": "", "Arguments": null, "WorkingDirectory": null },
+      { "CimClass": { "CimClassName": "MSFT_TaskComHandlerAction" }, "Id": null,
+        "ClassId": null, "Data": null }
+    ],
+    "Triggers": [
+      { "CimClass": { "CimClassName": "MSFT_TaskDailyTrigger" }, "Enabled": true, "Repetition": { "Interval": "garbage", "Duration": null, "StopAtDurationEnd": false } },
+      { "CimClass": { "CimClassName": "MSFT_TaskDailyTrigger" }, "Enabled": null, "Repetition": null },
+      { "_typeName": "Microsoft.Management.Infrastructure.CimInstance#MSFT_TaskLogonTrigger",
+        "Enabled": true, "Repetition": { "Interval": null, "Duration": null, "StopAtDurationEnd": false } }
+    ],
+    "Principal": null,
+    "Settings": null
+  }
+]

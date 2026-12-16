@@ -1,6 +1,6 @@
 # PR 002 — Process collector + .gitattributes
 
-**Status:** 🔵 Plan approved; implemented on branch `pr/002-process-collector`; awaiting code review
+**Status:** ✅ Merged into `main` (c5b6587)
 **Branch:** `pr/002-process-collector`
 **Phase:** 1 (skeleton + collectors)
 **Goal:** A read-only function that takes a snapshot of every running process, with the facts later phases need: identity, parent, resource use, and current and average CPU. Plus line-ending housekeeping.
