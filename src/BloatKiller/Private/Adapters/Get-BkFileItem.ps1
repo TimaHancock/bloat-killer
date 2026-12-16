@@ -33,10 +33,17 @@ function Get-BkFileItem {
         [string] $Path
     )
 
-    $file = New-Object -TypeName System.IO.FileInfo -ArgumentList $Path
-    if (-not $file.Exists) {
+    # GetAttributes, not FileInfo.Exists: Exists says "no" for any error
+    # (access denied, a path too long), which would hide an unreadable file.
+    try {
+        $attributes = [System.IO.File]::GetAttributes($Path)
+    } catch [System.IO.FileNotFoundException], [System.IO.DirectoryNotFoundException] {
         return $null
     }
+    if ($attributes -band [System.IO.FileAttributes]::Directory) {
+        return $null
+    }
+    $file = New-Object -TypeName System.IO.FileInfo -ArgumentList $Path
     $version = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($file.FullName)
     [pscustomobject]@{
         PSTypeName       = 'BloatKiller.FileItem'

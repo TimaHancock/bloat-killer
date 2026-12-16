@@ -28,7 +28,7 @@ Describe 'Resolve-BkExecutablePath' {
         $script:SavedTool = $env:BK_TEST_TOOLS
         $env:SystemRoot = 'C:\FakeWin'
         $env:BK_TEST_TOOLS = 'C:\FakeTools'
-        $env:Path = '"C:\FakeQuoted\";;%BK_TEST_TOOLS%;C:\FakeWin\System32'
+        $env:Path = '"C:\FakeQuoted\";;%BK_TEST_TOOLS%;.;bin;C:\FakeWin\System32'
         $script:Files = @{}
         $script:AppPaths = @{}
         Mock -CommandName Get-BkFileItem -ModuleName BloatKiller -MockWith {
@@ -53,6 +53,7 @@ Describe 'Resolve-BkExecutablePath' {
     It 'returns a full path as it is, without looking for it' {
         Invoke-Resolve 'C:\Program Files\FakeVendor\fake.exe' | Should -BeExactly 'C:\Program Files\FakeVendor\fake.exe'
         Invoke-Resolve '\\fakeserver\share\fake.exe' | Should -BeExactly '\\fakeserver\share\fake.exe'
+        Invoke-Resolve 'C:/Program Files/FakeVendor/fake.exe' | Should -BeExactly 'C:\Program Files\FakeVendor\fake.exe'
         Should -Invoke Get-BkFileItem -ModuleName BloatKiller -Times 0 -Exactly
     }
 
@@ -83,7 +84,7 @@ Describe 'Resolve-BkExecutablePath' {
         Invoke-Resolve 'fake.exe' | Should -BeExactly 'C:\FakeWin\System32\fake.exe'
     }
 
-    It 'checks each folder once, PATH entries cleaned of quotes, variables and trailing backslashes' {
+    It 'checks each folder once, PATH entries cleaned of quotes, variables and trailing backslashes, relative ones skipped' {
         $script:Checked = New-Object -TypeName 'System.Collections.Generic.List[string]'
         Mock -CommandName Get-BkFileItem -ModuleName BloatKiller -MockWith { $script:Checked.Add($Path) }
         Invoke-Resolve 'nowhere.exe' | Out-Null
@@ -116,11 +117,11 @@ Describe 'Resolve-BkExecutablePath' {
         Invoke-Resolve 'fakeapp.exe' | Should -BeExactly 'C:\FakeTools\fakeapp.exe'
     }
 
-    It 'skips a folder that cannot be checked, with a message' {
+    It 'stops at a candidate that is there but cannot be read, rather than report a later copy' {
         Mock -CommandName Write-Verbose -ModuleName BloatKiller
         Mock -CommandName Get-BkFileItem -ModuleName BloatKiller -ParameterFilter { $Path -eq 'C:\FakeWin\System32\fake.exe' } -MockWith { throw 'Access is denied.' }
         $script:Files['C:\FakeWin\System\fake.exe'] = $true
-        Invoke-Resolve 'fake.exe' | Should -BeExactly 'C:\FakeWin\System\fake.exe'
-        Should -Invoke Write-Verbose -ModuleName BloatKiller -Times 1 -Exactly -ParameterFilter { $Message -eq "Could not check 'C:\FakeWin\System32\fake.exe': Access is denied." }
+        Invoke-Resolve 'fake.exe' | Should -BeExactly 'C:\FakeWin\System32\fake.exe'
+        Should -Invoke Write-Verbose -ModuleName BloatKiller -Times 1 -Exactly -ParameterFilter { $Message -eq "Could not check 'C:\FakeWin\System32\fake.exe' (taken as the program): Access is denied." }
     }
 }

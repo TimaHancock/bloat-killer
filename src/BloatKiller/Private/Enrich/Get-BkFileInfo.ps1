@@ -18,7 +18,8 @@ function Get-BkFileInfo {
           - signature or hash unreadable (for example a locked file): those
             fields $null
         Empty version text becomes $null. Signer, Issuer and TimeStamper are
-        the certificates' common names (CN); SignerSubject is the full subject.
+        the certificates' names as Windows reads them; SignerSubject is the
+        signer's full subject.
 
     .PARAMETER Path
         A program path as a collector reports it (full, or a bare name).
@@ -46,14 +47,6 @@ function Get-BkFileInfo {
         $Text.Trim()
     }
 
-    # The CN of a certificate subject; quoted when the name has a comma.
-    $commonNameOf = {
-        param([AllowNull()][string] $Subject)
-        if ($Subject -match '(?:^|,)\s*CN=(?:"(?<name>[^"]*)"|(?<name>[^,]*))') {
-            return & $textOrNull $Matches['name']
-        }
-        $null
-    }
 
     $info = [ordered]@{
         PSTypeName       = 'BloatKiller.FileInfo'
@@ -83,7 +76,9 @@ function Get-BkFileInfo {
         Write-Verbose "Could not find program '$Path'."
         return [pscustomobject]$info
     }
-    $info.FileName = [System.IO.Path]::GetFileName($info.Path)
+    # A split, not [IO.Path]::GetFileName, which throws on 5.1 for characters
+    # such as '"' that a damaged entry can contain.
+    $info.FileName = ($info.Path -split '\\')[-1]
 
     try {
         $item = Get-BkFileItem -Path $info.Path
@@ -113,10 +108,10 @@ function Get-BkFileInfo {
         $info.SignatureStatus = $signature.Status
         $info.SignatureType = $signature.SignatureType
         $info.IsOSBinary = $signature.IsOSBinary
-        $info.Signer = & $commonNameOf $signature.SignerSubject
+        $info.Signer = & $textOrNull $signature.SignerName
         $info.SignerSubject = & $textOrNull $signature.SignerSubject
-        $info.Issuer = & $commonNameOf $signature.IssuerSubject
-        $info.TimeStamper = & $commonNameOf $signature.TimeStamperSubject
+        $info.Issuer = & $textOrNull $signature.IssuerName
+        $info.TimeStamper = & $textOrNull $signature.TimeStamperName
     } catch {
         Write-Verbose "Could not check the signature of '$($info.Path)': $($_.Exception.Message)"
     }

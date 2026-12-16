@@ -8,11 +8,14 @@ function Get-BkFileSignature {
         offline: Windows checks the signature and catalog files locally.
 
         Contract: { Status; StatusMessage; SignatureType; IsOSBinary;
-        SignerSubject; IssuerSubject; TimeStamperSubject }. Status is Windows'
-        name (Valid, NotSigned, HashMismatch, NotTrusted, ...). SignatureType
-        (Authenticode or Catalog) and IsOSBinary are $null where this
-        PowerShell doesn't report them; the subjects are $null when there is
-        no such certificate. Errors (missing file, access denied) are thrown.
+        SignerName; SignerSubject; IssuerName; TimeStamperName }. Status is
+        Windows' name (Valid, NotSigned, HashMismatch, NotTrusted, ...).
+        SignatureType (Authenticode or Catalog) and IsOSBinary are $null where
+        this PowerShell doesn't report them. The names are the certificates'
+        simple names as Windows reads them (X509Certificate2.GetNameInfo), not
+        parsed from the subject text, which a crafted certificate can make
+        misleading. Certificate fields are $null when there is no such
+        certificate. Errors (missing file, access denied) are thrown.
 
     .PARAMETER Path
         The full path of the file.
@@ -40,6 +43,9 @@ function Get-BkFileSignature {
         }
         $property.Value
     }
+    $simpleName = [System.Security.Cryptography.X509Certificates.X509NameType]::SimpleName
+    $signer = $signature.SignerCertificate
+    $timeStamper = $signature.TimeStamperCertificate
     $type = & $optional 'SignatureType'
     $isOSBinary = & $optional 'IsOSBinary'
     [pscustomobject]@{
@@ -48,8 +54,9 @@ function Get-BkFileSignature {
         StatusMessage      = $signature.StatusMessage
         SignatureType      = if ($null -ne $type) { [string]$type } else { $null }
         IsOSBinary         = if ($null -ne $isOSBinary) { [bool]$isOSBinary } else { $null }
-        SignerSubject      = if ($signature.SignerCertificate) { $signature.SignerCertificate.Subject } else { $null }
-        IssuerSubject      = if ($signature.SignerCertificate) { $signature.SignerCertificate.Issuer } else { $null }
-        TimeStamperSubject = if ($signature.TimeStamperCertificate) { $signature.TimeStamperCertificate.Subject } else { $null }
+        SignerName         = if ($signer) { $signer.GetNameInfo($simpleName, $false) } else { $null }
+        SignerSubject      = if ($signer) { $signer.Subject } else { $null }
+        IssuerName         = if ($signer) { $signer.GetNameInfo($simpleName, $true) } else { $null }
+        TimeStamperName    = if ($timeStamper) { $timeStamper.GetNameInfo($simpleName, $false) } else { $null }
     }
 }

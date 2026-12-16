@@ -25,9 +25,8 @@ BeforeAll {
     }
     $script:FakeSignature = [pscustomobject]@{
         Status = 'Valid'; StatusMessage = 'Signature verified.'; SignatureType = 'Authenticode'; IsOSBinary = $false
-        SignerSubject = 'CN="Fake Vendor, Inc.", O="Fake Vendor, Inc.", L=Faketown, C=US'
-        IssuerSubject = 'O=Fake Trust, CN=Fake Code Signing CA 2026, C=US'
-        TimeStamperSubject = 'CN=Fake Timestamp Service'
+        SignerName = 'Fake Vendor, Inc.'; SignerSubject = 'CN="Fake Vendor, Inc.", O="Fake Vendor, Inc.", L=Faketown, C=US'
+        IssuerName = 'Fake Code Signing CA 2026'; TimeStamperName = 'Fake Timestamp Service'
     }
 }
 
@@ -72,7 +71,7 @@ Describe 'Get-BkFileInfo' {
             $Result.ModifiedAt | Should -Be $FakeItem.LastWriteTime
         }
 
-        It 'reports the signature, with common names taken from the subjects' {
+        It 'reports the signature and the certificate names' {
             $Result.SignatureStatus | Should -BeExactly 'Valid'
             $Result.SignatureType | Should -BeExactly 'Authenticode'
             $Result.IsOSBinary | Should -BeExactly $false
@@ -104,7 +103,7 @@ Describe 'Get-BkFileInfo' {
 
     It 'reports an unsigned file with no certificate names' {
         Mock -CommandName Get-BkFileSignature -ModuleName BloatKiller -MockWith {
-            [pscustomobject]@{ Status = 'NotSigned'; StatusMessage = 'Not signed.'; SignatureType = $null; IsOSBinary = $null; SignerSubject = $null; IssuerSubject = $null; TimeStamperSubject = $null }
+            [pscustomobject]@{ Status = 'NotSigned'; StatusMessage = 'Not signed.'; SignatureType = $null; IsOSBinary = $null; SignerName = $null; SignerSubject = $null; IssuerName = $null; TimeStamperName = $null }
         }
         $result = Invoke-Info $FakePath
         $result.SignatureStatus | Should -BeExactly 'NotSigned'
@@ -113,15 +112,23 @@ Describe 'Get-BkFileInfo' {
         }
     }
 
-    It 'reads a subject without a CN as no name' {
+    It 'uses the names Windows gives, not the subject text (a crafted subject can name someone else)' {
         Mock -CommandName Get-BkFileSignature -ModuleName BloatKiller -MockWith {
-            [pscustomobject]@{ Status = 'Valid'; StatusMessage = ''; SignatureType = 'Catalog'; IsOSBinary = $true; SignerSubject = 'O=Fake Only, C=US'; IssuerSubject = 'OU=FakeCN=NotThis, CN=Fake Root'; TimeStamperSubject = $null }
+            [pscustomobject]@{ Status = 'NotTrusted'; StatusMessage = ''; SignatureType = 'Catalog'; IsOSBinary = $true; SignerName = 'Evil Corp'; SignerSubject = 'O="Evil, CN=Microsoft Windows,", CN=Evil Corp, C=US'; IssuerName = ''; TimeStamperName = $null }
         }
         $result = Invoke-Info $FakePath
-        $result.Signer | Should -BeNullOrEmpty
-        $result.Issuer | Should -BeExactly 'Fake Root'
+        $result.Signer | Should -BeExactly 'Evil Corp'
+        $result.Issuer | Should -BeNullOrEmpty
         $result.SignatureType | Should -BeExactly 'Catalog'
         $result.IsOSBinary | Should -BeExactly $true
+    }
+
+    It 'takes the file name from a damaged path without failing' {
+        Mock -CommandName Resolve-BkExecutablePath -ModuleName BloatKiller -MockWith { 'C:\FakeVendor\fake.exe" /bg' }
+        Mock -CommandName Get-BkFileItem -ModuleName BloatKiller -MockWith { throw 'Illegal characters in path.' }
+        $result = Invoke-Info '"C:\FakeVendor\fake.exe" /bg'
+        $result.FileName | Should -BeExactly 'fake.exe" /bg'
+        $result.Exists | Should -BeNullOrEmpty
     }
 
     Context 'not found' {

@@ -30,14 +30,15 @@ Describe 'Get-BkFileSignature' {
 
         It 'reports NotSigned with no certificates' {
             $Result.Status | Should -BeExactly 'NotSigned'
+            $Result.SignerName | Should -BeNullOrEmpty
             $Result.SignerSubject | Should -BeNullOrEmpty
-            $Result.IssuerSubject | Should -BeNullOrEmpty
-            $Result.TimeStamperSubject | Should -BeNullOrEmpty
+            $Result.IssuerName | Should -BeNullOrEmpty
+            $Result.TimeStamperName | Should -BeNullOrEmpty
         }
 
         It 'returns BloatKiller.FileSignature with properties in the documented order' {
             $Result.PSObject.TypeNames[0] | Should -Be 'BloatKiller.FileSignature'
-            $Result.PSObject.Properties.Name | Should -Be @('Status', 'StatusMessage', 'SignatureType', 'IsOSBinary', 'SignerSubject', 'IssuerSubject', 'TimeStamperSubject')
+            $Result.PSObject.Properties.Name | Should -Be @('Status', 'StatusMessage', 'SignatureType', 'IsOSBinary', 'SignerName', 'SignerSubject', 'IssuerName', 'TimeStamperName')
         }
     }
 

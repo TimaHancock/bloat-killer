@@ -17,8 +17,11 @@ function Resolve-BkExecutablePath {
           - A relative path with a folder (bin\x.exe) can't be placed: $null.
           - A bare name found nowhere: $null.
 
-        Reads the system only through Get-BkFileItem and Read-BkRegistryKey.
-        A folder that can't be read is skipped with a Write-Verbose message.
+        '/' is read as '\'. A relative PATH entry (., bin) is skipped: it would
+        depend on the current folder. A candidate that is there but can't be
+        read is taken as the program (with a Write-Verbose message), not
+        skipped for a later copy. Reads the system only through
+        Get-BkFileItem and Read-BkRegistryKey.
 
     .PARAMETER Path
         The program as a collector reports it.
@@ -40,14 +43,18 @@ function Resolve-BkExecutablePath {
         [string] $Path
     )
 
+    # A full path: C:\... or \\server\... ('/' works as '\' for Windows).
+    $isFull = { param([string] $Text) $Text -match '^[A-Za-z]:\\' -or $Text.StartsWith('\\') }
+
     $text = ConvertTo-BkExpandedPath -Path $Path
     if ($null -eq $text) {
         return $null
     }
-    if ($text -match '^[A-Za-z]:\\' -or $text.StartsWith('\\')) {
+    $text = $text.Replace('/', '\')
+    if (& $isFull $text) {
         return $text
     }
-    if ($text.Contains('\') -or $text.Contains('/')) {
+    if ($text.Contains('\')) {
         return $null
     }
     $name = $text
@@ -58,8 +65,9 @@ function Resolve-BkExecutablePath {
     $folders = New-Object -TypeName 'System.Collections.Generic.List[string]'
     foreach ($folder in @("$env:SystemRoot\System32", "$env:SystemRoot\System", $env:SystemRoot) + @("$env:Path" -split ';')) {
         $clean = ConvertTo-BkExpandedPath -Path $folder
-        if ($null -ne $clean) {
-            $clean = $clean.TrimEnd('\')
+        # A relative PATH entry (., bin) depends on the current folder: skipped.
+        if ($null -ne $clean -and (& $isFull $clean.Replace('/', '\'))) {
+            $clean = $clean.Replace('/', '\').TrimEnd('\')
             if (-not ($folders -contains $clean)) {
                 $folders.Add($clean)
             }
@@ -72,7 +80,10 @@ function Resolve-BkExecutablePath {
                 return $candidate
             }
         } catch {
-            Write-Verbose "Could not check '$candidate': $($_.Exception.Message)"
+            # Something is there but can't be read: stop here rather than
+            # report a later copy, which may not be the one Windows runs.
+            Write-Verbose "Could not check '$candidate' (taken as the program): $($_.Exception.Message)"
+            return $candidate
         }
     }
 
