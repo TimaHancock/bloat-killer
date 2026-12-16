@@ -77,7 +77,11 @@ function Invoke-BloatScan {
     }
 
     $startedAt = Get-Date
+    # Every category starts empty, so one not run or failed is an empty list.
     $found = @{}
+    foreach ($name in $collectors.Keys) {
+        $found[$name] = @()
+    }
     $errors = New-Object -TypeName 'System.Collections.Generic.List[object]'
     try {
         $step = 0
@@ -101,16 +105,6 @@ function Invoke-BloatScan {
     }
     $finishedAt = Get-Date
 
-    # What one category found, always as an array (empty if not run or failed).
-    # The leading comma stops PowerShell unrolling the array on return.
-    $listOf = {
-        param([string] $Name)
-        if ($found.ContainsKey($Name)) {
-            return , $found[$Name]
-        }
-        , @()
-    }
-
     [pscustomobject]@{
         PSTypeName     = 'BloatKiller.ScanResult'
         StartedAt      = $startedAt
@@ -119,10 +113,10 @@ function Invoke-BloatScan {
         ComputerName   = $env:COMPUTERNAME
         IsElevated     = $isElevated
         Categories     = $requested
-        Processes      = & $listOf 'Process'
-        Services       = & $listOf 'Service'
-        StartupItems   = & $listOf 'Startup'
-        ScheduledTasks = & $listOf 'ScheduledTask'
+        Processes      = $found['Process']
+        Services       = $found['Service']
+        StartupItems   = $found['Startup']
+        ScheduledTasks = $found['ScheduledTask']
         Errors         = $errors.ToArray()
     }
 }
