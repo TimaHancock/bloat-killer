@@ -52,7 +52,7 @@ Questions that don't block the work wait for the epic handoff, with the recommen
 | Epic | PRs | Status |
 |---|---|---|
 | (Phase 1, first half) | 001 scaffold, 002 process collector | ✅ Tested by you, merged |
-| **01 — Read-only collectors** | 003 services, 004 startup items, 005 scheduled tasks, 006 `Invoke-BloatScan` | 🔵 In progress |
+| **01 — Read-only collectors** | 003 services, 004 startup items, 005 scheduled tasks, 006 `Invoke-BloatScan` | 🟡 Ready for your test: [handoff](epics/01-collectors.md) |
 | 02 — Enrichment + context card (Phase 2) | to be planned | |
 | 03 — Indicators, verdicts, report (Phase 3) | to be planned | |
 | 04 — Actions, restore, drift (Phase 4) | to be planned | |
