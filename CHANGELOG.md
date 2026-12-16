@@ -3,6 +3,13 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - Unreleased
+
+### Added
+- `Invoke-BloatScan` (public): runs the read-only process, service, startup and scheduled-task collectors and returns one `BloatKiller.ScanResult` with start time, duration, computer, elevation, the four lists and any collector errors. `-Category` picks collectors; `-SampleSeconds` sets the CPU sample. Refuses to run in 32-bit PowerShell on 64-bit Windows; warns when not elevated; one failing collector doesn't stop the others (PR 006).
+- `Test-BkIsWow64` adapter (private).
+- `BloatKiller.Format.ps1xml`: scan results display as a summary with counts.
+
 ## [0.5.0] - Unreleased
 
 ### Added
