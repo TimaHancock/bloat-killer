@@ -1,11 +1,53 @@
 # Epic 01: read-only collectors
 
-**Status:** 🟡 Ready for your test. Branch `epic/01-collectors` (merges into `main` only after you approve)
-**PRs:** [003 services](../pull-requests/003-service-collector.md), [004 startup items](../pull-requests/004-startup-collector.md), [005 scheduled tasks](../pull-requests/005-scheduled-task-collector.md), [006 `Invoke-BloatScan`](../pull-requests/006-invoke-bloatscan.md)
-**Module version:** 0.6.0
+**Status:** 🟡 Ready for your **re-test** of Steps 1 and 3 (§0). Branch `epic/01-collectors` (merges into `main` only after you approve)
+**PRs:** [003 services](../pull-requests/003-service-collector.md), [004 startup items](../pull-requests/004-startup-collector.md), [005 scheduled tasks](../pull-requests/005-scheduled-task-collector.md), [006 `Invoke-BloatScan`](../pull-requests/006-invoke-bloatscan.md); after your first test: [007 registry helper and timings](../pull-requests/007-registry-helper-timings.md), [008 Store-app startup entries](../pull-requests/008-packaged-startup.md), [009 their names and programs](../pull-requests/009-packaged-startup-details.md)
+**Module version:** 0.7.1
 
 > **Read-only.** Nothing in this epic changes your computer. During development the tool was never run against your machine; every test used made-up data. Your run below is the first real one.
+---
 
+## 0. Re-test after your first test (about 10 minutes)
+
+Your first test passed Steps 2, 4 and 5. Two things were open:
+- **Step 1** took 47.9 s. PR 007 makes the scan report how long each category took, so we can see where the time goes.
+- **Step 3** was missing startup apps that Task Manager shows. You confirmed they were all Store (packaged) apps. PR 008 now finds them, with their Enabled state, and PR 009 adds the name Task Manager shows and the program each one runs.
+
+Same window as before: **64-bit, run as administrator**, either PowerShell version.
+
+### Re-test Step 1: where the time goes
+```powershell
+cd c:\dev\bloat_killer
+git checkout epic/01-collectors
+git pull                                     # if you work from a clone
+.\build\Invoke-Tests.ps1                     # all green
+Import-Module .\src\BloatKiller\BloatKiller.psd1 -Force
+
+$scan = Invoke-BloatScan -Verbose
+```
+Send me the four timing lines near the end, for example `VERBOSE: Service: 332 items in 3.1 s`. Those lines contain only counts and seconds. Leave out the rest of the verbose output unless you're happy to share it, because it can name things on your machine.
+
+### Re-test Step 3: Store apps
+```powershell
+$items = $scan.StartupItems
+$items | Group-Object Location | Select-Object Name, Count       # a new PackagedApp row
+$items | Where-Object Location -eq 'PackagedApp' | Format-Table Name, IsEnabled, ExecutablePath -AutoSize
+```
+Compare with **Task Manager → Startup apps**:
+1. **Every app** Task Manager lists now appears in `$items` (Run, StartupFolder or PackagedApp), and **Enabled/Disabled** matches `IsEnabled`.
+2. **Names:** a Store app shows the same name as in Task Manager, not a technical name such as `Contoso.App`. If one still shows a technical name, re-run with `-Verbose` and look for its "Could not ..." line; the line says why.
+3. **Programs:** a Store app's `ExecutablePath` is a real file under `C:\Program Files\WindowsApps\...`. You can check with `Test-Path`. This is the one part the tests could not check: it needs a real installed app. Blank is expected only for an app that runs from outside its package folder; `-Verbose` says "external location" for those.
+4. **Leftovers:** no PackagedApp entry for an app you've uninstalled.
+
+What to send: "OK", or for each difference the app name and what differed (missing, wrong state, technical name, no path, or a path that doesn't exist).
+
+**A known gap to look for:** an app gets its On/Off record in the registry the first time Windows or you set it, so an app that has never been set might be missing. If any Store app in Task Manager is still missing, tell me its name and I'll add a manifest-based fallback.
+
+### One rule change for your approval
+PLAN.md §3 used to say helpers never touch the system. PR 007's `Read-BkRegistryKey` helper reads the registry, though **only by calling an adapter** (still the one place system calls live, and still faked in tests). The rule now reads "they reach the system only through Adapters/". Approve, or say so and I'll move that helper into Adapters.
+
+### Also for you to confirm
+Two adapter tests (PR 009) call real Windows functions, but ask only about a **made-up** package name and a **made-up** resource string. Windows answers "not found", so nothing about your installed apps is looked up or revealed. Fine under your rule, or should those two tests be removed?
 ---
 
 ## 1. What this epic adds
@@ -97,13 +139,13 @@ For each step: OK, or what differed (the item's name and the two values is enoug
 
 ---
 
-## 3. Questions for you (defaults already applied)
+## 3. Questions from your first test (answered)
 
-| # | Question | Default applied | Why it's yours |
+| # | Question | Your answer | Done |
 |---|---|---|---|
-| 1 | **WMI event subscriptions** (a persistence spot in PLAN.md) were left out of the startup collector. Keep them deferred to a later phase? | Deferred | It narrows PLAN.md's list of locations. They are rare on a normal PC and need a different data source; Autoruns' WMI tab covers them meanwhile |
-| 2 | **Kernel drivers** are excluded from the service list. Make that a permanent ground rule (PLAN.md §0)? | Excluded for this epic only | A ground-rule change. Recommendation: yes; disabling drivers is where a bloat tool can stop a PC booting |
-| 3 | "Read a registry key, log on failure" is now written three times (services, startup, tasks). OK to merge them into one helper in a small clean-up PR right after this epic? | Not done yet | No behaviour change, but it touches three tested collectors after your test |
+| 1 | Keep **WMI event subscriptions** deferred? | Defer | Noted in PLAN.md §4.3 |
+| 2 | Leave out **kernel drivers** permanently? | Leave them out | Ground rule in PLAN.md §0 |
+| 3 | Merge the repeated "read a registry key, log on failure" code into one helper? | Yes, and be more proactive about helpers | PR 007 (`Read-BkRegistryKey`); PR 008 and 009 extracted their repeats in the same PR |
 
 ---
 
@@ -134,6 +176,9 @@ Every PR went through a plan self-review, then the built-in code review, a stand
 | [004](../pull-requests/004-startup-collector.md#12-pr-review-self-review-per-docsworkflowmd) | 10: e.g. Winlogon `Shell` was not split on commas (hid a second program); unreadable enabled/disabled data now shows "unknown", not "enabled"; non-text registry values no longer make fake entries | 11 caught |
 | [005](../pull-requests/005-scheduled-task-collector.md#12-pr-review-self-review-per-docsworkflowmd) | 9: e.g. another user's `%LOCALAPPDATA%` no longer expands into your profile; one damaged task no longer stops the scan; out-of-process COM handlers are found | 17 caught |
 | [006](../pull-requests/006-invoke-bloatscan.md#12-pr-review-self-review-per-docsworkflowmd) | 6: admin warning scoped to process/task scans; duration in UTC; simpler empty lists; a real test for the 32-bit check | 8 caught; 1 survivor accepted (UTC duration: testing it depends on the machine's time zone) |
+| [007](../pull-requests/007-registry-helper-timings.md) | A fall-through that could report the wrong program for a scheduled task was reverted; the per-category timing moved so a slow summary can't be blamed on a collector | 7 caught |
+| [008](../pull-requests/008-packaged-startup.md) | A huge or text `State` value no longer crashes or counts as enabled (shows "unknown"); Store entries no longer show an empty command | 9 caught |
+| [009](../pull-requests/009-packaged-startup-details.md#12-pr-review-self-review-per-docsworkflowmd) | Sparse packages get no path rather than a wrong one; app-tile name used when the task has none; a blocked `Add-Type` tried once; choice of package moved into a tested helper | 19 caught |
 
 All tests pass on Windows PowerShell 5.1 and PowerShell 7.7.1 (Pester 5.7.1); lint is clean.
 
@@ -141,13 +186,15 @@ All tests pass on Windows PowerShell 5.1 and PowerShell 7.7.1 (Pester 5.7.1); li
 
 ## 6. Known limitations
 
-- **Not verified on a real machine** until your test, including the undocumented `StartupApproved` format (Step 3) and whether real task triggers carry the class name the code reads first (a fallback covers it).
+- **Not verified on a real machine** until your test, including the undocumented `StartupApproved` format (Step 3) and whether real task triggers carry the class name the code reads first (a fallback covers it). Store-app paths (PR 009) are checked only by your re-test.
+- **Store apps never switched on or off** may have no registry record yet and so be missed (§0, the known gap).
+- **Store-app enabled state** comes from an undocumented registry location (`SystemAppData`); your Step 3 comparison is what confirms it.
 - **Bare program names** (`powershell.exe`, `rundll32`) stay bare in `ExecutablePath`. One shared resolver comes in Phase 2.
 - **Group dependencies over-warn:** every member of a required service group is listed, though Windows needs only one. Safe side for a tool that will disable things.
 - **AppInit DLLs** show as enabled even when Secure Boot blocks them. Phase 3 can weigh that.
 - **Scan errors:** `Errors` records a collector that stops with an error. Smaller problems inside a collector (a locked key, one damaged task) appear only with `-Verbose`.
 - **`ComputerName`** is the short Windows name (15 characters, upper case).
-- Not collected yet, by plan: WMI subscriptions (question 1), drivers (question 2), task last-run data (Phase 2), signatures and publishers (Phase 2), verdicts (Phase 3), disabling (Phase 4).
+- Not collected yet, by plan: WMI subscriptions (deferred), drivers (left out for good), task last-run data (Phase 2), signatures and publishers (Phase 2), verdicts (Phase 3), disabling (Phase 4).
 
 ---
 
