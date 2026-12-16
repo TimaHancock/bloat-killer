@@ -22,8 +22,10 @@ function Get-BkStartup {
         Command: list values (Userinit, Shell, AppInit_DLLs) share one Name.
 
         A location that can't be read is skipped with a Write-Verbose message;
-        a missing one is skipped silently. A value that isn't text can't be run
-        by Windows, so it is skipped with a Write-Verbose message. Nothing is changed.
+        a missing one is skipped silently. A command value that isn't text can't be run
+        by Windows, so it is skipped with a Write-Verbose message. A packaged
+        task whose State isn't a number from 0 to 4 is listed with IsEnabled
+        $null (unknown), also with a message. Nothing is changed.
 
     .OUTPUTS
         BloatKiller.StartupItem
@@ -287,7 +289,7 @@ function Get-BkStartup {
     # state Task Manager shows and sets. Other subkeys have no State.
     $packagedRoot = 'HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData'
     $packagedEnabled = @{ 0 = $false; 1 = $false; 2 = $true; 3 = $false; 4 = $true }    # Disabled, DisabledByUser, Enabled, DisabledByPolicy, EnabledByPolicy
-    $noCommand = [pscustomobject]@{ PSTypeName = 'BloatKiller.CommandLine'; ExecutablePath = $null; Arguments = $null; IsQuoted = $false }
+    $noCommand = [pscustomobject]@{ PSTypeName = 'BloatKiller.CommandLine'; ExecutablePath = $null; Arguments = $null; IsQuoted = $null }
     $rootKey = Read-BkRegistryKey -Path $packagedRoot
     $families = @()
     if ($null -ne $rootKey) {
@@ -305,11 +307,11 @@ function Get-BkStartup {
             if ($null -eq $taskKey -or -not $taskKey.Values.ContainsKey('State')) {
                 continue
             }
-            # A real State is a DWORD; any number type is accepted (test JSON
-            # gives Int64 in PowerShell 7). Text or an undefined value is unknown.
+            # A real State is a DWORD (Int32); Int64 is accepted too (test JSON in
+            # PowerShell 7). Text, other types or a value outside 0-4 is unknown.
             $state = $taskKey.Values['State']
             $isEnabled = $null
-            if ($state -is [System.ValueType] -and $packagedEnabled.ContainsKey([int]$state)) {
+            if (($state -is [int] -or $state -is [long]) -and $state -ge 0 -and $state -le 4) {
                 $isEnabled = $packagedEnabled[[int]$state]
             } else {
                 Write-Verbose "Unknown startup state '$state' at '$source'; enabled state unknown."

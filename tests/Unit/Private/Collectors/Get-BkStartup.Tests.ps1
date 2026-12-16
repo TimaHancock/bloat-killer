@@ -90,7 +90,7 @@ Describe 'Get-BkStartup' {
         }
 
         It 'returns one object per startup entry' {
-            $Result.Count | Should -Be 30
+            $Result.Count | Should -Be 31
         }
 
         It 'lists each location with the right Location, Scope and Is32Bit' {
@@ -100,7 +100,7 @@ Describe 'Get-BkStartup' {
                 'AppInit, Machine, True=1'
                 'IFEO, Machine, False=1'
                 'IFEO, Machine, True=1'
-                'PackagedApp, User, False=8'
+                'PackagedApp, User, False=9'
                 'PolicyRun, Machine, False=1'
                 'Run, Machine, False=1'
                 'Run, Machine, True=1'
@@ -278,7 +278,7 @@ Describe 'Get-BkStartup' {
         BeforeAll {
             $script:Result = @(Invoke-Collector)
             $script:Packaged = @($Result | Where-Object Location -eq 'PackagedApp')
-            function Get-Entry {
+            function Get-PackagedEntry {
                 param([string] $Family, [string] $TaskId)
                 $script:Packaged | Where-Object Source -eq "$script:Sad\$Family\$TaskId"
             }
@@ -289,6 +289,7 @@ Describe 'Get-BkStartup' {
                 "$Sad\Contoso.FakeChat_8fakepub01\FakeChatStartup"
                 "$Sad\Contoso.FakeNotes_8fakepub01\NotesStartup"
                 "$Sad\Fabrikam.FakeSync_9fakepub02\SyncDisabled"
+                "$Sad\Fabrikam.FakeSync_9fakepub02\SyncHugeState"
                 "$Sad\Fabrikam.FakeSync_9fakepub02\SyncOddState"
                 "$Sad\Fabrikam.FakeSync_9fakepub02\SyncPolicyOff"
                 "$Sad\Fabrikam.FakeSync_9fakepub02\SyncPolicyOn"
@@ -298,8 +299,8 @@ Describe 'Get-BkStartup' {
         }
 
         It 'names an entry after its package' {
-            (Get-Entry 'Contoso.FakeChat_8fakepub01' 'FakeChatStartup').Name | Should -Be 'Contoso.FakeChat'
-            (Get-Entry 'MalformedFamily' 'Task').Name | Should -Be 'MalformedFamily'
+            (Get-PackagedEntry 'Contoso.FakeChat_8fakepub01' 'FakeChatStartup').Name | Should -Be 'Contoso.FakeChat'
+            (Get-PackagedEntry 'MalformedFamily' 'Task').Name | Should -Be 'MalformedFamily'
         }
 
         It 'maps State <State> to IsEnabled = <Expected>' -ForEach @(
@@ -309,14 +310,15 @@ Describe 'Get-BkStartup' {
             @{ State = '3 DisabledByPolicy'; Family = 'Fabrikam.FakeSync_9fakepub02'; TaskId = 'SyncPolicyOff'; Expected = $false }
             @{ State = '4 EnabledByPolicy'; Family = 'Fabrikam.FakeSync_9fakepub02'; TaskId = 'SyncPolicyOn'; Expected = $true }
             @{ State = '7 (not defined)'; Family = 'Fabrikam.FakeSync_9fakepub02'; TaskId = 'SyncOddState'; Expected = $null }
+            @{ State = 'too large for a DWORD'; Family = 'Fabrikam.FakeSync_9fakepub02'; TaskId = 'SyncHugeState'; Expected = $null }
             @{ State = 'text "2"'; Family = 'Fabrikam.FakeSync_9fakepub02'; TaskId = 'SyncTextState'; Expected = $null }
         ) {
-            (Get-Entry $Family $TaskId).IsEnabled | Should -Be $Expected
+            (Get-PackagedEntry $Family $TaskId).IsEnabled | Should -Be $Expected
         }
 
         It 'logs each unknown state' {
-            Should -Invoke Write-Verbose -ModuleName BloatKiller -Scope Context -Times 2 -Exactly -ParameterFilter {
-                $Message -like '*SyncOddState*' -or $Message -like '*SyncTextState*'
+            Should -Invoke Write-Verbose -ModuleName BloatKiller -Scope Context -Times 3 -Exactly -ParameterFilter {
+                $Message -like '*SyncOddState*' -or $Message -like '*SyncTextState*' -or $Message -like '*SyncHugeState*'
             }
         }
 
@@ -326,13 +328,13 @@ Describe 'Get-BkStartup' {
         }
 
         It 'fills the other fields as planned' {
-            $entry = Get-Entry 'Contoso.FakeChat_8fakepub01' 'FakeChatStartup'
+            $entry = Get-PackagedEntry 'Contoso.FakeChat_8fakepub01' 'FakeChatStartup'
             $entry.Scope | Should -Be 'User'
-            $entry.Is32Bit | Should -BeFalse
+            $entry.Is32Bit | Should -BeExactly $false
             $entry.Command | Should -BeNullOrEmpty
             $entry.ExecutablePath | Should -BeNullOrEmpty
             $entry.Arguments | Should -BeNullOrEmpty
-            $entry.IsQuoted | Should -BeFalse
+            $entry.IsQuoted | Should -BeNullOrEmpty    # quoting doesn't apply: there is no command line
             $entry.DisabledAt | Should -BeNullOrEmpty
             $entry.StartupApprovedPath | Should -BeNullOrEmpty
         }
@@ -371,7 +373,7 @@ Describe 'Get-BkStartup' {
                 $Sad
                 foreach ($family in 'Contoso.FakeChat_8fakepub01', 'Contoso.FakeNotes_8fakepub01', 'Fabrikam.FakeSync_9fakepub02', 'Contoso.FakeLocked_8fakepub01', 'Contoso.NoStartup_8fakepub01', 'MalformedFamily') { "$Sad\$family" }
                 "$Sad\Contoso.FakeChat_8fakepub01\FakeChatStartup", "$Sad\Contoso.FakeChat_8fakepub01\Schemas", "$Sad\Contoso.FakeNotes_8fakepub01\NotesStartup"
-                foreach ($entry in 'SyncDisabled', 'SyncPolicyOff', 'SyncPolicyOn', 'SyncOddState', 'SyncTextState', 'SyncLocked') { "$Sad\Fabrikam.FakeSync_9fakepub02\$entry" }
+                foreach ($entry in 'SyncDisabled', 'SyncHugeState', 'SyncPolicyOff', 'SyncPolicyOn', 'SyncOddState', 'SyncTextState', 'SyncLocked') { "$Sad\Fabrikam.FakeSync_9fakepub02\$entry" }
                 "$Sad\Contoso.NoStartup_8fakepub01\PersistedStorageItemTable", "$Sad\MalformedFamily\Task"
             )
             $script:ReadPaths = [System.Collections.Generic.List[string]]::new()

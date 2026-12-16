@@ -92,9 +92,10 @@
     "Values": { "State": 1 }
   },
   "HKCU:\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppModel\\SystemAppData\\Fabrikam.FakeSync_9fakepub02": {
-    "SubKeyNames": ["SyncDisabled", "SyncPolicyOff", "SyncPolicyOn", "SyncOddState", "SyncTextState", "SyncLocked"]
+    "SubKeyNames": ["SyncDisabled", "SyncHugeState", "SyncPolicyOff", "SyncPolicyOn", "SyncOddState", "SyncTextState", "SyncLocked"]
   },
   "HKCU:\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppModel\\SystemAppData\\Fabrikam.FakeSync_9fakepub02\\SyncDisabled": { "Values": { "State": 0 } },
+  "HKCU:\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppModel\\SystemAppData\\Fabrikam.FakeSync_9fakepub02\\SyncHugeState": { "Values": { "State": 4294967296 } },
   "HKCU:\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppModel\\SystemAppData\\Fabrikam.FakeSync_9fakepub02\\SyncPolicyOff": { "Values": { "State": 3 } },
   "HKCU:\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppModel\\SystemAppData\\Fabrikam.FakeSync_9fakepub02\\SyncPolicyOn": { "Values": { "State": 4 } },
   "HKCU:\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppModel\\SystemAppData\\Fabrikam.FakeSync_9fakepub02\\SyncOddState": { "Values": { "State": 7 } },
