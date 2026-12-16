@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Default display for BloatKiller objects. PowerShell loads this file because
+    the manifest lists it in FormatsToProcess. It only changes how objects look
+    on screen; the objects themselves (and their properties) are unchanged.
+-->
+<Configuration>
+  <ViewDefinitions>
+    <View>
+      <!-- A scan result shows a summary with counts, not four long arrays. -->
+      <Name>BloatKiller.ScanResult</Name>
+      <ViewSelectedBy>
+        <TypeName>BloatKiller.ScanResult</TypeName>
+      </ViewSelectedBy>
+      <ListControl>
+        <ListEntries>
+          <ListEntry>
+            <ListItems>
+              <ListItem>
+                <PropertyName>StartedAt</PropertyName>
+              </ListItem>
+              <ListItem>
+                <Label>Duration</Label>
+                <ScriptBlock>'{0:N1} s' -f $_.Duration.TotalSeconds</ScriptBlock>
+              </ListItem>
+              <ListItem>
+                <PropertyName>ComputerName</PropertyName>
+              </ListItem>
+              <ListItem>
+                <PropertyName>IsElevated</PropertyName>
+              </ListItem>
+              <ListItem>
+                <Label>Categories</Label>
+                <ScriptBlock>$_.Categories -join ', '</ScriptBlock>
+              </ListItem>
+              <ListItem>
+                <Label>Processes</Label>
+                <ScriptBlock>@($_.Processes).Count</ScriptBlock>
+              </ListItem>
+              <ListItem>
+                <Label>Services</Label>
+                <ScriptBlock>@($_.Services).Count</ScriptBlock>
+              </ListItem>
+              <ListItem>
+                <Label>StartupItems</Label>
+                <ScriptBlock>@($_.StartupItems).Count</ScriptBlock>
+              </ListItem>
+              <ListItem>
+                <Label>ScheduledTasks</Label>
+                <ScriptBlock>@($_.ScheduledTasks).Count</ScriptBlock>
+              </ListItem>
+              <ListItem>
+                <Label>Errors</Label>
+                <ScriptBlock>(@($_.Errors) | ForEach-Object { '{0}: {1}' -f $_.Category, $_.Message }) -join '; '</ScriptBlock>
+              </ListItem>
+            </ListItems>
+          </ListEntry>
+        </ListEntries>
+      </ListControl>
+    </View>
+  </ViewDefinitions>
+</Configuration>
