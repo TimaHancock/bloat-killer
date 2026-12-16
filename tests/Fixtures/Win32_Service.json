@@ -56,7 +56,21 @@
     "ProcessId": 4500, "StartName": "LocalSystem", "AcceptStop": true
   },
   {
-    "_note": "Looks like an instance (hex suffix) but no template FakeOrphan exists: NOT per-user",
+    "_note": "PathName is an empty pair of quotes; placed right after a svchost service so a leftover IsSharedProcess value would show",
+    "Name": "FakeEmptyQuotesSvc", "DisplayName": "Fake Empty Quotes Service", "Description": null,
+    "State": "Stopped", "StartMode": "Manual",
+    "PathName": "\"\"",
+    "ProcessId": 0, "StartName": "LocalSystem", "AcceptStop": false
+  },
+  {
+    "_note": "Member of load-order group FakeNetworkProvider, which FakeVendorUpdateSvc depends on via DependOnGroup",
+    "Name": "FakeNetProviderSvc", "DisplayName": "Fake Network Provider", "Description": null,
+    "State": "Running", "StartMode": "Auto",
+    "PathName": "C:\\Fake\\netprovider.exe",
+    "ProcessId": 5100, "StartName": "LocalSystem", "AcceptStop": true
+  },
+  {
+    "_note": "Hex-looking suffix, but registry Type has no per-user instance bit: NOT per-user",
     "Name": "FakeOrphan_1a", "DisplayName": "Fake Orphan", "Description": null,
     "State": "Stopped", "StartMode": "Manual",
     "PathName": "C:\\Fake\\orphan.exe",

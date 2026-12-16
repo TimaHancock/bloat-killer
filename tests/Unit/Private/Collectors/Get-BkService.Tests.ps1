@@ -70,7 +70,7 @@ Describe 'Get-BkService' {
         }
 
         It 'returns one object per service' {
-            $Result.Count | Should -Be 12
+            $Result.Count | Should -Be 14
         }
 
         It 'maps identity, state and account' {
@@ -125,8 +125,8 @@ Describe 'Get-BkService' {
             (Get-ByName 'FakeSharedSvc').ServiceDll | Should -Be 'C:\FakeRoot\System32\fakeshared.dll'
         }
 
-        It 'falls back to ServiceDll on the service key itself' {
-            (Get-ByName 'FakeLegacySharedSvc').ServiceDll | Should -Be 'C:\Windows\System32\fakelegacy.dll'
+        It 'falls back to ServiceDll on the service key itself, keeping spaces in the path' {
+            (Get-ByName 'FakeLegacySharedSvc').ServiceDll | Should -Be 'C:\Program Files\Fake Vendor\fake legacy.dll'
         }
 
         It 'leaves svchost fields empty for an own-process service' {
@@ -136,8 +136,12 @@ Describe 'Get-BkService' {
             $svc.ServiceDll | Should -BeNullOrEmpty
         }
 
-        It 'reads RequiredServices and drops blank entries' {
-            (Get-ByName 'FakeVendorUpdateSvc').RequiredServices | Should -Be @('FakeBaseSvc')
+        It 'reads RequiredServices, drops blank entries, adds members of required load-order groups, and drops repeats whatever their case' {
+            (Get-ByName 'FakeVendorUpdateSvc').RequiredServices | Should -Be @('FakeBaseSvc', 'FakeNetProviderSvc')
+        }
+
+        It 'lists a group member''s dependents once (named directly and through DependOnGroup)' {
+            (Get-ByName 'FakeNetProviderSvc').DependentServices | Should -Be @('FakeVendorUpdateSvc')
         }
 
         It 'works out DependentServices as the reverse of RequiredServices' {
@@ -149,15 +153,15 @@ Describe 'Get-BkService' {
             (Get-ByName 'FakeLegacySharedSvc').ProcessId | Should -BeNullOrEmpty
         }
 
-        It 'flags a per-user instance whose template exists' {
+        It 'flags a per-user instance (registry Type has the instance bit)' {
             (Get-ByName 'FakeUserSvc_3f2a1').IsPerUserService | Should -BeTrue
         }
 
-        It 'does not flag the per-user template itself' {
+        It 'does not flag the per-user template (template bit only)' {
             (Get-ByName 'FakeUserSvc').IsPerUserService | Should -BeFalse
         }
 
-        It 'does not flag a hex-suffixed name when no template exists' {
+        It 'does not flag a hex-suffixed name whose registry Type has no instance bit' {
             (Get-ByName 'FakeOrphan_1a').IsPerUserService | Should -BeFalse
         }
 
@@ -179,6 +183,14 @@ Describe 'Get-BkService' {
             $svc = Get-ByName 'FakeGhostSvc'
             $svc | Should -Not -BeNullOrEmpty
             $svc.StartType | Should -Be 'Manual'
+        }
+
+        It 'handles a PathName of empty quotes without inheriting the previous service''s values' {
+            $svc = Get-ByName 'FakeEmptyQuotesSvc'
+            $svc.ExecutablePath | Should -BeNullOrEmpty
+            $svc.IsSharedProcess | Should -BeFalse
+            $svc.SvchostGroup | Should -BeNullOrEmpty
+            $svc.ServiceDll | Should -BeNullOrEmpty
         }
 
         It 'handles an empty binary path and account' {

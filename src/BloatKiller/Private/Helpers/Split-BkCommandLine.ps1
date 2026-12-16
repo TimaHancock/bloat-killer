@@ -4,17 +4,18 @@ function Split-BkCommandLine {
         Splits a Windows command line into the file that runs and its arguments.
 
     .DESCRIPTION
-        Pure function: it never touches the file system or registry.
+        No file system or registry access; %VARIABLES% are expanded from the
+        current process environment.
 
         Service paths, Run keys and scheduled-task actions store command lines,
-        not clean file paths. This returns the executable path (environment
-        variables expanded, \??\ and \SystemRoot\ prefixes resolved) and the
-        argument text.
+        not clean file paths. This returns the executable path (normalised by
+        ConvertTo-BkExpandedPath: variables expanded, \??\ and \SystemRoot\
+        resolved, $null when empty) and the argument text.
 
         Rules:
           - Quoted: the text inside the first pair of quotes is the path.
           - Unclosed quote: the lone quote is dropped and the unquoted rule applies.
-          - Unquoted: the shortest prefix ending in .exe, .com, .bat, .cmd or .dll
+          - Unquoted: the shortest prefix ending in .exe, .com, .bat or .cmd
             followed by a space or the end of the text. Otherwise the first token.
 
         Windows itself resolves an unquoted path with spaces by trying each
@@ -66,7 +67,7 @@ function Split-BkCommandLine {
         if ($null -eq $path) {
             # ".+?" is lazy: it stops at the FIRST matching extension, so
             # "foo.exe --log bar.exe" gives foo.exe, not the whole line.
-            $match = [regex]::Match($text, '^(.+?\.(?:exe|com|bat|cmd|dll))(?=\s|$)', 'IgnoreCase')
+            $match = [regex]::Match($text, '^(.+?\.(?:exe|com|bat|cmd))(?=\s|$)', 'IgnoreCase')
             if ($match.Success) {
                 $path = $match.Groups[1].Value
                 $arguments = $text.Substring($match.Length)
@@ -79,14 +80,10 @@ function Split-BkCommandLine {
             }
         }
 
-        # Kernel-style prefixes some services use.
-        if ($path.StartsWith('\??\')) {
-            $path = $path.Substring(4)
-        }
-        if ($path -match '^\\SystemRoot\\') {
-            $path = '%SystemRoot%' + $path.Substring('\SystemRoot'.Length)
-        }
-        $path = [Environment]::ExpandEnvironmentVariables($path)
+        # Empty (for example a PathName of "") becomes $null here, and an
+        # empty quoted path does not count as quoted.
+        $path = ConvertTo-BkExpandedPath -Path $path
+        $isQuoted = $isQuoted -and $null -ne $path
 
         if ($null -ne $arguments) {
             $arguments = $arguments.Trim()

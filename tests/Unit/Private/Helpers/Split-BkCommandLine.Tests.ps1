@@ -1,5 +1,5 @@
 <#
-    Tests for Split-BkCommandLine (pure function: no system access at all).
+    Tests for Split-BkCommandLine (no system access; only the test's own environment variables).
     Expected values are literals, never recomputed the way the code computes them.
 #>
 
@@ -31,12 +31,12 @@ Describe 'Split-BkCommandLine' {
         @{ Name = 'a .com file'; In = 'C:\Fake\run.com /x'; Path = 'C:\Fake\run.com'; Arguments = '/x'; Quoted = $false }
         @{ Name = 'a .bat file'; In = 'C:\Fake\run.bat /x'; Path = 'C:\Fake\run.bat'; Arguments = '/x'; Quoted = $false }
         @{ Name = 'a .cmd file'; In = 'C:\Fake\run.cmd /x'; Path = 'C:\Fake\run.cmd'; Arguments = '/x'; Quoted = $false }
-        @{ Name = 'a .dll path with spaces'; In = 'C:\Program Files\Fake\fake.dll'; Path = 'C:\Program Files\Fake\fake.dll'; Arguments = $null; Quoted = $false }
+        @{ Name = 'a folder name containing .dll (Windows never runs a .dll)'; In = 'C:\Program Files\My.dll Tools\app.exe -x'; Path = 'C:\Program Files\My.dll Tools\app.exe'; Arguments = '-x'; Quoted = $false }
         @{ Name = 'upper-case extensions'; In = 'C:\FAKE\A.EXE /Q'; Path = 'C:\FAKE\A.EXE'; Arguments = '/Q'; Quoted = $false }
         @{ Name = 'a path with no known extension (first token)'; In = 'C:\Fake\noext arg'; Path = 'C:\Fake\noext'; Arguments = 'arg'; Quoted = $false }
-        @{ Name = 'a \??\ prefix'; In = '\??\C:\Fake\fake.exe'; Path = 'C:\Fake\fake.exe'; Arguments = $null; Quoted = $false }
         @{ Name = 'extra surrounding whitespace'; In = '   C:\Fake\a.exe    -x  '; Path = 'C:\Fake\a.exe'; Arguments = '-x'; Quoted = $false }
         @{ Name = 'an unclosed quote'; In = '"C:\Fake Dir\svc.exe -x'; Path = 'C:\Fake Dir\svc.exe'; Arguments = '-x'; Quoted = $false }
+        @{ Name = 'an unclosed quote followed by a space'; In = '" C:\Fake\svc.exe -x'; Path = 'C:\Fake\svc.exe'; Arguments = '-x'; Quoted = $false }
     ) {
         BeforeAll {
             $script:Result = Invoke-Split -Text $In
@@ -56,28 +56,18 @@ Describe 'Split-BkCommandLine' {
     }
 
     Context 'environment variables' {
+        # Normalising is ConvertTo-BkExpandedPath's job and is tested there;
+        # this only proves the extracted path goes through it.
         BeforeAll {
-            # A variable the test owns, so the expected value is a known literal.
-            $script:SavedSystemRoot = $env:SystemRoot
             $env:BK_TEST_ROOT = 'C:\FakeRoot'
-            $env:SystemRoot = 'C:\FakeWin'
         }
 
         AfterAll {
             Remove-Item -Path Env:\BK_TEST_ROOT -ErrorAction SilentlyContinue
-            $env:SystemRoot = $script:SavedSystemRoot
         }
 
         It 'expands %VARIABLE% in the path' {
             (Invoke-Split -Text '%BK_TEST_ROOT%\bin\tool.exe -a').ExecutablePath | Should -Be 'C:\FakeRoot\bin\tool.exe'
-        }
-
-        It 'resolves a \SystemRoot\ prefix' {
-            (Invoke-Split -Text '\SystemRoot\System32\fake.exe').ExecutablePath | Should -Be 'C:\FakeWin\System32\fake.exe'
-        }
-
-        It 'leaves an unknown variable as written' {
-            (Invoke-Split -Text '%BK_NOT_SET_ANYWHERE%\x.exe').ExecutablePath | Should -Be '%BK_NOT_SET_ANYWHERE%\x.exe'
         }
     }
 
@@ -85,6 +75,9 @@ Describe 'Split-BkCommandLine' {
         @{ Name = 'null'; In = $null }
         @{ Name = 'empty string'; In = '' }
         @{ Name = 'whitespace'; In = '   ' }
+        @{ Name = 'empty quotes'; In = '""' }
+        @{ Name = 'quotes around spaces'; In = '"   "' }
+        @{ Name = 'a lone quote'; In = '"' }
     ) {
         It 'returns an object with every field empty' {
             $result = Invoke-Split -Text $In

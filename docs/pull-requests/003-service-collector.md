@@ -1,6 +1,6 @@
 # PR 003 — Service collector
 
-**Status:** 🟢 Plan self-reviewed (§11), being implemented
+**Status:** 🟢 Implemented and PR-reviewed (§12); merging into `epic/01-collectors`. You test it at the Epic 01 handoff
 **Branch:** `pr/003-service-collector`, merging into `epic/01-collectors`
 **Phase:** 1 (skeleton + collectors)
 **Goal:** A read-only snapshot of every Windows service. For each one it records what it is, how it starts, which account it runs as, which file actually runs (including the DLL inside a shared `svchost.exe`), and which services depend on it. Phase 4 needs that last part to warn before disabling anything.
@@ -29,7 +29,7 @@ CIM doesn't reliably expose these, but the services console (`services.msc`) sho
 |---|---|---|
 | `DelayedAutostart` = 1 | `StartType = AutomaticDelayed` | "Automatic (Delayed Start)" |
 | `TriggerInfo` subkey exists | `HasTriggers = $true` | "... (Trigger Start)" |
-| `DependOnService` (multi-string) | `RequiredServices` | Dependencies tab, top list |
+| `DependOnService` (multi-string), plus members of each `DependOnGroup` load-order group (revised in §12) | `RequiredServices` | Dependencies tab, top list |
 | `Parameters\ServiceDll` | `ServiceDll` | not shown; the real code inside a shared `svchost.exe` |
 
 **New adapter: `Get-BkRegistryKey -Path`.** It returns plain data:
@@ -93,7 +93,7 @@ Phase 3 will separately flag unquoted paths with spaces, because they're a known
 
 | Case | Handling |
 |---|---|
-| **Per-user services** (e.g. `FakeUserSvc_3f2a1`): Windows creates a copy of a template service for each signed-in user | Instance: `IsPerUserService = $true` when the name is `<template>_<hex>` *and* the template exists in the snapshot. The template is listed as normal |
+| **Per-user services** (e.g. `FakeUserSvc_3f2a1`): Windows creates a copy of a template service for each signed-in user | Instance: `IsPerUserService = $true` when the name is `<template>_<hex>` *and* the template exists in the snapshot. **Revised in §12:** the registry `Type` bit `0x80` decides instead. The template is listed as normal |
 | **Registry key missing** (service removed during the scan) | Registry-based fields become `$null`/`$false`; the service is still listed |
 | **Registry access denied** on one service key | Caught **per service**, so one locked key doesn't fail the scan. Fields stay `$null` and a `Write-Verbose` message names the key |
 | **`PathName` empty** | `BinaryPath`/`ExecutablePath`/`Arguments` are `$null` |
@@ -109,12 +109,14 @@ Phase 3 will separately flag unquoted paths with spaces, because they're a known
 | File | Purpose |
 |---|---|
 | `src/BloatKiller/Private/Adapters/Get-BkRegistryKey.ps1` | Read-only registry adapter |
-| `src/BloatKiller/Private/Helpers/Split-BkCommandLine.ps1` | Command-line parser (pure) |
+| `src/BloatKiller/Private/Helpers/Split-BkCommandLine.ps1` | Command-line parser (no system access) |
+| `src/BloatKiller/Private/Helpers/ConvertTo-BkExpandedPath.ps1` | Path normaliser shared by the parser and `ServiceDll` (added in §12) |
 | `src/BloatKiller/Private/Collectors/Get-BkService.ps1` | The collector |
 | `tests/Fixtures/Win32_Service.json` | **Made-up** services |
 | `tests/Fixtures/ServiceRegistry.json` | **Made-up** registry data for those services, keyed by path |
 | `tests/Unit/Private/Adapters/Get-BkRegistryKey.Tests.ps1` | Adapter tests (see note) |
 | `tests/Unit/Private/Helpers/Split-BkCommandLine.Tests.ps1` | One test per row of the §2 table, and more |
+| `tests/Unit/Private/Helpers/ConvertTo-BkExpandedPath.Tests.ps1` | Path normaliser tests (added in §12) |
 | `tests/Unit/Private/Collectors/Get-BkService.Tests.ps1` | Collector tests |
 | `CHANGELOG.md`, `BloatKiller.psd1` (0.3.0), `PLAN.md` (layout: Helpers) | Housekeeping |
 
@@ -125,7 +127,7 @@ Phase 3 will separately flag unquoted paths with spaces, because they're a known
 |---|---|
 | `FakeVendorUpdateSvc` | own process, quoted path with spaces, Automatic (Delayed), LocalSystem, running, requires `FakeBaseSvc` |
 | `FakeBaseSvc` | required by the updater, so it has a `DependentServices` entry |
-| `FakeSharedSvc` | `svchost.exe -k netsvcs -p`, ServiceDll with `%SystemRoot%`, Manual + trigger start |
+| `FakeSharedSvc` | `svchost.exe -k netsvcs -p`, ServiceDll with a test-owned `%BK_TEST_ROOT%` variable, Manual + trigger start |
 | `FakeLegacySharedSvc` | svchost with `ServiceDll` under the service key, not `Parameters` |
 | `FakeToolsSvc` | **unquoted** path with spaces |
 | `FakeTelemetrySvc` | Disabled, stopped |
@@ -133,6 +135,9 @@ Phase 3 will separately flag unquoted paths with spaces, because they're a known
 | `FakeLockedSvc` | registry read throws access denied |
 | `FakeGhostSvc` | registry key missing |
 | `FakeNoPathSvc` | empty `PathName` |
+| `FakeEmptyQuotesSvc` | `PathName` of just `""` (added in §12) |
+| `FakeNetProviderSvc` | member of the `FakeNetworkProvider` load-order group the updater requires (added in §12) |
+| `FakeOrphan_1a` | looks like a per-user instance by name, but its `Type` says it isn't (added in §12) |
 
 ---
 
@@ -154,7 +159,7 @@ Phase 3 will separately flag unquoted paths with spaces, because they're a known
 | Collector: triggers | `HasTriggers` follows the `TriggerInfo` subkey |
 | Collector: svchost | `IsSharedProcess`, `SvchostGroup`, `ServiceDll` from `Parameters`, then the fallback location |
 | Collector: dependencies | `RequiredServices` from the registry; `DependentServices` is the reverse across the snapshot |
-| Collector: per-user | Instance flagged only when its template exists |
+| Collector: per-user | Instance flagged by the registry `Type` bit; template and look-alike names are not (revised in §12) |
 | Collector: failures | Locked key, missing key and empty path each still produce a listed service; CIM failure throws a clear message |
 | Collector: queries | One `Win32_Service` query with only the §1.1 properties; registry reads only under `HKLM:\SYSTEM\CurrentControlSet\Services\` |
 | Output shape | Type name `BloatKiller.Service`, properties in §3 order |
@@ -174,6 +179,7 @@ $svcs | Group-Object StartType | Sort-Object Count -Descending | Select-Object N
 $svcs | Where-Object StartType -eq 'AutomaticDelayed' | Select-Object -First 5 DisplayName
 $svcs | Where-Object HasTriggers | Select-Object -First 5 DisplayName, StartType
 $svcs | Where-Object IsSharedProcess | Group-Object SvchostGroup | Sort-Object Count -Descending | Select-Object -First 5 Name, Count
+$svcs | Where-Object IsPerUserService | Select-Object -First 5 Name, DisplayName  # names end in _<hex>
 ```
 Spot-check a few in `services.msc`. Pick any service and compare:
 - **Startup type**, including "(Delayed Start)" and "(Trigger Start)", against `StartType` and `HasTriggers`
@@ -275,3 +281,50 @@ Every other path in §7 already has a named test.
 4. Gates (5.1 + 7 tests, lint, mutation check), then PR review
 
 **Not in scope:** unchanged from §6.
+
+---
+
+## 12. PR review (self-review, per docs/WORKFLOW.md)
+
+Three passes ran on the code: the built-in `code-review`, then `standards-spec-review` (two fresh reviewers, one against the coding standards, one against this plan), then mutation checks. None of them ran anything against your machine; the reviewers were limited to reading code and running the mocked tests.
+
+### What the reviews changed
+
+| # | Found by | Problem | Fix | Where |
+|---|---|---|---|---|
+| 1 | code-review | An empty `PathName` made the svchost check call `Split-Path` on `$null`, which throws | svchost detection is now a regex on the path text, which is simply false for `$null` | [Get-BkService.ps1](../../src/BloatKiller/Private/Collectors/Get-BkService.ps1) (`$isShared`) |
+| 2 | code-review | An unclosed quote followed by a space (`" C:\x.exe`) left a leading space in the path | Path normalising trims after removing quotes | [ConvertTo-BkExpandedPath.ps1](../../src/BloatKiller/Private/Helpers/ConvertTo-BkExpandedPath.ps1) |
+| 3 | code-review | `ServiceDll` went through the command-line splitter, which is the wrong tool for a plain path | **New helper** `ConvertTo-BkExpandedPath`: strips quotes, resolves `\??\` and `\SystemRoot\`, expands `%VAR%`, never splits on spaces. The splitter calls it for the path it extracts, so normalising lives in one place (this replaces §11 red flag 2's fix) | [ConvertTo-BkExpandedPath.ps1](../../src/BloatKiller/Private/Helpers/ConvertTo-BkExpandedPath.ps1) |
+| 4 | code-review | `DependOnGroup` was ignored, so a service that needs "any member of group X" showed no dependency | `RequiredServices` now also lists the members of each required load-order group (from each service's `Group` value) | [Get-BkService.ps1](../../src/BloatKiller/Private/Collectors/Get-BkService.ps1) (step 2) |
+| 5 | code-review | Per-user detection by name (`<template>_<hex>`) also matched ordinary names like `Foo_1a` | Uses the registry `Type` bit `0x80` (`SERVICE_USERSERVICE_INSTANCE` in the Windows SDK), which is exactly what Windows sets on a per-user copy | [Get-BkService.ps1](../../src/BloatKiller/Private/Collectors/Get-BkService.ps1) (`$isPerUser`) |
+| 6 | tests | `""` as a path gave `IsQuoted = $true` with no path | `IsQuoted` is true only when a path was actually found | [Split-BkCommandLine.ps1](../../src/BloatKiller/Private/Helpers/Split-BkCommandLine.ps1) |
+| 7 | spec review | A service named both directly and through a group, in different letter case, was listed twice (`Select-Object -Unique` is case-sensitive) | Repeats are dropped with a case-insensitive set, keeping the original order | [Get-BkService.ps1](../../src/BloatKiller/Private/Collectors/Get-BkService.ps1) (step 2) |
+| 8 | spec review | `.dll` in the splitter's extension list (added for §11's ServiceDll plan) was no longer needed, and would cut `C:\Program Files\My.dll Tools\app.exe` at `My.dll`. Windows never runs a `.dll` directly | Removed `.dll`; that path is now a test row | [Split-BkCommandLine.ps1](../../src/BloatKiller/Private/Helpers/Split-BkCommandLine.ps1) |
+| 9 | standards review | The splitter tests repeated the normaliser's `\SystemRoot\`/`\??\` cases | Kept one `%VAR%` test in the splitter tests to show the path goes through the normaliser; the rest live only in the normaliser's tests | tests |
+| 10 | standards review | Helpers were called "pure", but they read the process's environment variables | Reworded to "no file system or registry access" (help text, PLAN.md, test headers) | helpers, [PLAN.md](../../PLAN.md) |
+
+### Judgement calls kept as they are (with reasons)
+- **Group dependencies over-warn on purpose.** Windows starts a service that needs group X once *any one* member of X has started, but every member is listed in `RequiredServices`. Phase 4 will therefore warn before disabling any member of a required group, even when another member would still satisfy it. Warning too much is the safe side for a tool that disables things.
+- **Groups with only drivers add nothing.** Drivers aren't in the snapshot (§6), so a required group made up only of drivers doesn't appear. A driver named directly in `DependOnService` is still listed by name.
+- **An unreadable registry key means `IsPerUserService = $false`**, like the other registry-based fields (§4).
+- The "get or create a list, then add" pattern appears twice in `Get-BkService`. It matches `Get-BkProcess`, and a helper for two lines would be a layer with nothing varying across it.
+- The blank-entry filter is written twice (`DependOnService`, `DependOnGroup`). It's one line each.
+- `Get-BkRegistryKey` returns the `Path` it read. Nothing uses it yet, but it costs nothing and helps when debugging a key.
+
+### Unquoted paths: a correction
+§2 implied that the extension rule *is* how Windows reads an unquoted path. It isn't: Windows tries each space-separated prefix in turn (`C:\Program.exe`, then `C:\Program Files\Fake.exe`, …) and runs the first file that exists. Without touching the disk, the extension rule is the closest match, and `IsQuoted = $false` lets a later check flag unquoted paths that contain spaces (a classic hijack risk).
+
+### Checks
+- **Tests:** all pass on PowerShell 7.7.1 and 5.1 (Pester 5.7.1).
+- **Lint:** no findings.
+- **Mutation checks**, each caught by at least one failing test:
+  - delayed applied to any start type
+  - no dependency reversal
+  - greedy splitter regex
+  - per-user ignoring the instance bit
+  - group dependencies ignored
+  - svchost check back to `Split-Path` without a guard
+  - case-sensitive dedupe (on both 5.1 and 7)
+  - `.dll` back in the splitter
+- **Not caught, and why that's acceptable:** sending `ServiceDll` back through the splitter. For any path ending in `.dll` the two give the same answer now that the splitter handles spaces; they would differ only for a ServiceDll with no extension, which isn't realistic.
+- **Not verified:** anything on your real machine. That is your Epic 01 test (§8).

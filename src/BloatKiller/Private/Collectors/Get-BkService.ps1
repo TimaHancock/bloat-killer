@@ -8,7 +8,9 @@ function Get-BkService {
         key, to add what services.msc shows but CIM does not reliably expose:
           - "Automatic (Delayed Start)"  (DelayedAutostart = 1, only for Auto services)
           - "(Trigger Start)"            (a TriggerInfo subkey exists)
-          - dependencies                 (DependOnService, plus the reverse: DependentServices)
+          - dependencies                 (DependOnService, plus members of any DependOnGroup
+                                          load-order group, and the reverse: DependentServices)
+          - per-user service instances   (registry Type has the 0x80 instance bit)
           - the DLL running inside a shared svchost.exe (Parameters\ServiceDll,
             or ServiceDll on the service key itself for older services)
 
@@ -55,18 +57,20 @@ function Get-BkService {
         System   = 'System'
     }
 
-    # Every service name, to recognise per-user instances ("<template>_<hex>").
-    $serviceNames = @{}
-    foreach ($service in $services) {
-        $serviceNames[[string]$service.Name] = $true
-    }
+    # Registry 'Type' bit Windows sets on per-user service instances (winsvc.h).
+    $serviceUserServiceInstance = 0x80
+
+    # Load-order groups, filled while building records (step 2 resolves them).
+    $groupOf = @{}
+    $requiredGroupsOf = @{}
 
     # --- 1. One record per service ------------------------------------------
     $records = foreach ($service in $services) {
         $name = [string]$service.Name
         $command = Split-BkCommandLine -CommandLine $service.PathName
 
-        $isShared = $null -ne $command.ExecutablePath -and (Split-Path -Path $command.ExecutablePath -Leaf) -eq 'svchost.exe'
+        # A text match, not Split-Path: it cannot throw on an odd path.
+        $isShared = [string]$command.ExecutablePath -match '(^|\\)svchost\.exe$'
         $svchostGroup = $null
         if ($isShared -and $command.Arguments -match '(?:^|\s)-k\s+(\S+)') {
             $svchostGroup = $Matches[1]
@@ -102,13 +106,16 @@ function Get-BkService {
             if ($null -ne $parametersKey -and $parametersKey.Values['ServiceDll']) {
                 $rawDll = $parametersKey.Values['ServiceDll']
             }
-            if ($rawDll) {
-                # Same path normalisation as every other path in the tool.
-                $serviceDll = (Split-BkCommandLine -CommandLine $rawDll).ExecutablePath
-            }
+            # A plain path, not a command line: normalise it without splitting on spaces.
+            $serviceDll = ConvertTo-BkExpandedPath -Path $rawDll
         }
 
-        $isPerUser = $name -match '^(.+)_[0-9a-fA-F]+$' -and $serviceNames.ContainsKey($Matches[1])
+        $isPerUser = $null -ne $values['Type'] -and ([int64]$values['Type'] -band $serviceUserServiceInstance) -ne 0
+
+        if ($values['Group']) {
+            $groupOf[$name] = [string]$values['Group']
+        }
+        $requiredGroupsOf[$name] = @($values['DependOnGroup'] | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
 
         $processId = $null
         if ([int]$service.ProcessId -gt 0) {
@@ -138,7 +145,30 @@ function Get-BkService {
         }
     }
 
-    # --- 2. Reverse the dependencies once (hashtable, not a search per service)
+    # --- 2. A dependency on a load-order group means one on each member ----
+    $membersOf = @{}
+    foreach ($serviceName in $groupOf.Keys) {
+        $group = $groupOf[$serviceName]
+        if (-not $membersOf.ContainsKey($group)) {
+            $membersOf[$group] = New-Object -TypeName 'System.Collections.Generic.List[string]'
+        }
+        $membersOf[$group].Add($serviceName)
+    }
+    foreach ($record in $records) {
+        $viaGroups = @(foreach ($group in $requiredGroupsOf[$record.Name]) {
+                if ($membersOf.ContainsKey($group)) {
+                    $membersOf[$group] | Where-Object { $_ -ne $record.Name }
+                }
+            })
+        if ($viaGroups.Count -gt 0) {
+            # Service names ignore case (the registry and CIM may differ), and
+            # Select-Object -Unique does not, so drop repeats with a set.
+            $seen = New-Object -TypeName 'System.Collections.Generic.HashSet[string]' -ArgumentList ([StringComparer]::OrdinalIgnoreCase)
+            $record.RequiredServices = [string[]]@($record.RequiredServices + $viaGroups | Where-Object { $seen.Add($_) })
+        }
+    }
+
+    # --- 3. Reverse the dependencies once (hashtable, not a search per service)
     $dependents = @{}
     foreach ($record in $records) {
         foreach ($required in $record.RequiredServices) {
