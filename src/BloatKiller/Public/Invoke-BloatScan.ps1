@@ -16,7 +16,8 @@ function Invoke-BloatScan {
         - If one collector fails, the others still run; the failure is shown as
           a warning and recorded in Errors.
 
-        Use -Verbose to see details the collectors skip (locked registry keys,
+        Use -Verbose to see how long each category took and how many items it
+        found, and details the collectors skip (locked registry keys,
         unreadable shortcuts, damaged tasks).
 
     .PARAMETER Category

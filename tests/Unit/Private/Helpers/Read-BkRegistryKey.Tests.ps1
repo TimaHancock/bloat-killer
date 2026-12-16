@@ -36,9 +36,8 @@ Describe 'Read-BkRegistryKey' {
     }
 
     It 'returns nothing and logs the path and reason when the key is unreadable' {
-        { InModuleScope BloatKiller { Read-BkRegistryKey -Path 'HKLM:\FAKE\Locked' } } | Should -Not -Throw
         InModuleScope BloatKiller { Read-BkRegistryKey -Path 'HKLM:\FAKE\Locked' } | Should -BeNullOrEmpty
-        Should -Invoke Write-Verbose -ModuleName BloatKiller -ParameterFilter {
+        Should -Invoke Write-Verbose -ModuleName BloatKiller -Times 1 -Exactly -ParameterFilter {
             $Message -eq "Could not read registry key 'HKLM:\FAKE\Locked': Access is denied."
         }
     }
