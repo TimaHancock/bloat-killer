@@ -22,6 +22,10 @@ function Get-BkCimInstance {
     .PARAMETER Filter
         Optional WQL filter, for example "Name = 'svchost.exe'".
 
+    .PARAMETER Namespace
+        Optional CIM namespace, for example Root/Microsoft/Windows/TaskScheduler.
+        When omitted, Get-CimInstance uses its default (root/cimv2).
+
     .OUTPUTS
         Microsoft.Management.Infrastructure.CimInstance
 
@@ -37,7 +41,9 @@ function Get-BkCimInstance {
 
         [string[]] $Property,
 
-        [string] $Filter
+        [string] $Filter,
+
+        [string] $Namespace
     )
 
     # Build the arguments as a hashtable and "splat" them (@params) so optional
@@ -51,6 +57,9 @@ function Get-BkCimInstance {
     }
     if ($PSBoundParameters.ContainsKey('Filter')) {
         $params['Filter'] = $Filter
+    }
+    if ($PSBoundParameters.ContainsKey('Namespace')) {
+        $params['Namespace'] = $Namespace
     }
 
     Get-CimInstance @params

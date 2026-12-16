@@ -3,6 +3,12 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - Unreleased
+
+### Added
+- `Get-BkScheduledTask` (private collector): read-only snapshot of every scheduled task with state, hidden flag, account and elevation, triggers (kind, enabled, repetition) and actions, including the DLL behind COM handler tasks (PR 005).
+- `Get-BkCimInstance` adapter: optional `-Namespace`.
+
 ## [0.4.0] - Unreleased
 
 ### Added
