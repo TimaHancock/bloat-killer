@@ -16,7 +16,8 @@ function Invoke-BloatScan {
         - If one collector fails, the others still run; the failure is shown as
           a warning and recorded in Errors.
 
-        Use -Verbose to see details the collectors skip (locked registry keys,
+        Use -Verbose to see how long each category took and how many items it
+        found, and details the collectors skip (locked registry keys,
         unreadable shortcuts, damaged tasks).
 
     .PARAMETER Category
@@ -88,14 +89,26 @@ function Invoke-BloatScan {
         foreach ($name in $requested) {
             Write-Progress -Activity 'BloatKiller scan' -Status "Collecting: $name" -PercentComplete ($step * 100 / $requested.Count)
             $step++
+            # Per-category time, so -Verbose shows which collector is slow.
+            # Only the collector runs inside the try, so a failure is never
+            # blamed on the logging that follows it.
+            $watch = [Diagnostics.Stopwatch]::StartNew()
+            $failure = $null
             try {
                 $found[$name] = @(& $collectors[$name])
             } catch {
-                Write-Warning "The $name scan failed and is left out of this result: $($_.Exception.Message)"
+                $failure = $_.Exception.Message
+            }
+            $seconds = $watch.Elapsed.TotalSeconds
+            if ($null -eq $failure) {
+                Write-Verbose ('{0}: {1} items in {2:N1} s' -f $name, $found[$name].Count, $seconds)
+            } else {
+                Write-Verbose ('{0} failed after {1:N1} s' -f $name, $seconds)
+                Write-Warning "The $name scan failed and is left out of this result: $failure"
                 $errors.Add([pscustomobject]@{
                         PSTypeName = 'BloatKiller.ScanError'
                         Category   = $name
-                        Message    = $_.Exception.Message
+                        Message    = $failure
                     })
             }
         }

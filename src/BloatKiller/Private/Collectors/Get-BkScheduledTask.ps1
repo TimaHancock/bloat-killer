@@ -129,6 +129,10 @@ function Get-BkScheduledTask {
         if (-not $serverByClassId.ContainsKey($ClassId)) {
             $server = $null
             foreach ($kind in 'InprocServer32', 'LocalServer32') {
+                # Get-BkRegistryKey directly, not Read-BkRegistryKey: a missing
+                # InprocServer32 falls through to LocalServer32, but an unreadable
+                # one must stop the lookup. The DLL is normally what runs, so the
+                # .exe would be the wrong file; better unknown than wrong.
                 $path = "HKLM:\SOFTWARE\Classes\CLSID\$ClassId\$kind"
                 try {
                     $key = Get-BkRegistryKey -Path $path

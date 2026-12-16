@@ -3,6 +3,14 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.6.1] - Unreleased
+
+### Changed
+- One shared helper, `Read-BkRegistryKey`, reads a registry key and logs (with `-Verbose`) any key it cannot read; the service and startup collectors use it instead of their own copies. A service whose main key is unreadable still has its `Parameters` key read. The scheduled-task COM lookup keeps its own read, because an unreadable `InprocServer32` must leave the handler unknown rather than fall back to `LocalServer32` (PR 007).
+
+### Added
+- `Invoke-BloatScan -Verbose` shows how long each category took and how many items it found (PR 007).
+
 ## [0.6.0] - Unreleased
 
 ### Added

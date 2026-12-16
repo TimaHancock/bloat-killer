@@ -269,6 +269,22 @@ Describe 'Get-BkScheduledTask' {
         }
     }
 
+    Context 'InprocServer32 unreadable, LocalServer32 readable' {
+        BeforeAll {
+            Mock -CommandName Get-BkRegistryKey -ModuleName BloatKiller -MockWith {
+                if ($Path -like '*\InprocServer32') {
+                    throw [System.UnauthorizedAccessException]::new('Access is denied.')
+                }
+                [pscustomobject]@{ PSTypeName = 'BloatKiller.RegistryKey'; Path = $Path; Values = @{ '' = '"C:\Program Files\FakeVendor\FakeHost.exe" -Embedding' }; SubKeyNames = @() }
+            }
+            $script:Result = @(Invoke-Collector)
+        }
+
+        It 'leaves the handler unknown rather than report the .exe, which may not be what runs' {
+            (Get-ByFullName '\Microsoft\Windows\FakeMaintenance\FakeComTask').Actions[0].ExecutablePath | Should -BeNullOrEmpty
+        }
+    }
+
     Context 'scanning user <UserDomain>\<UserName>' -ForEach @(
         @{ UserDomain = 'FAKEDOM'; UserName = 'FakeUser'; Expected = 'C:\FakeRoot\Users\FakeUser\first.exe' }
         @{ UserDomain = 'OTHERDOM'; UserName = 'FakeUser'; Expected = 'C:\FakeRoot\Users\%USERNAME%\first.exe' }

@@ -77,15 +77,10 @@ function Get-BkService {
         }
 
         # Registry: a failure here must not stop the whole scan.
-        $key = $null
+        $key = Read-BkRegistryKey -Path "$servicesRoot\$name"
         $parametersKey = $null
-        try {
-            $key = Get-BkRegistryKey -Path "$servicesRoot\$name"
-            if ($isShared) {
-                $parametersKey = Get-BkRegistryKey -Path "$servicesRoot\$name\Parameters"
-            }
-        } catch {
-            Write-Verbose "Could not read the registry key for service '$name': $($_.Exception.Message)"
+        if ($isShared) {
+            $parametersKey = Read-BkRegistryKey -Path "$servicesRoot\$name\Parameters"
         }
         $values = @{}
         if ($null -ne $key) {

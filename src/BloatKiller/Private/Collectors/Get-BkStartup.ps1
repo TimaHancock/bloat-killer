@@ -44,18 +44,10 @@ function Get-BkStartup {
     $flagUnknown = [pscustomobject]@{ PSTypeName = 'BloatKiller.StartupFlag'; IsEnabled = $null; DisabledAt = $null }
 
     # --- Small local helpers -------------------------------------------------
-    $readKey = {
-        param([string] $Path)
-        try {
-            Get-BkRegistryKey -Path $Path
-        } catch {
-            Write-Verbose "Could not read registry key '$Path': $($_.Exception.Message)"
-        }
-    }
-
     # StartupApproved value name -> flag. Hashtable keys ignore case, as Windows
-    # does for value names. Unlike $readKey this returns $null when the key
-    # exists but can't be read, so entries become "unknown", not "enabled".
+    # does for value names. Reads Get-BkRegistryKey directly, not through
+    # Read-BkRegistryKey: a missing key gives an empty table (entries enabled),
+    # an unreadable one gives $null (entries "unknown", not "enabled").
     $readFlags = {
         param([string] $Path)
         $flags = @{}
@@ -141,7 +133,7 @@ function Get-BkStartup {
         @{ Location = 'PolicyRun'; Scope = 'User'; Is32Bit = $false; Source = "$hkcuCv\Policies\Explorer\Run"; StartupApprovedPath = $null }
     )
     foreach ($where in $runKeys) {
-        $key = & $readKey $where.Source
+        $key = Read-BkRegistryKey -Path $where.Source
         if ($null -eq $key) {
             continue
         }
@@ -221,7 +213,7 @@ function Get-BkStartup {
         @{ Location = 'Winlogon'; Scope = 'User'; Is32Bit = $false; Source = "$hkcuNt\Winlogon"; StartupApprovedPath = $null; ValueNames = @('Shell') }
     )
     foreach ($where in $winlogonKeys) {
-        $key = & $readKey $where.Source
+        $key = Read-BkRegistryKey -Path $where.Source
         if ($null -eq $key) {
             continue
         }
@@ -243,14 +235,14 @@ function Get-BkStartup {
         @{ Location = 'IFEO'; Scope = 'Machine'; Is32Bit = $true; Source = "$hklmNt32\Image File Execution Options"; StartupApprovedPath = $null }
     )
     foreach ($root in $ifeoRoots) {
-        $rootKey = & $readKey $root.Source
+        $rootKey = Read-BkRegistryKey -Path $root.Source
         if ($null -eq $rootKey) {
             continue
         }
         foreach ($program in @($rootKey.SubKeyNames | Sort-Object)) {
             $where = $root.Clone()
             $where.Source = "$($root.Source)\$program"
-            $key = & $readKey $where.Source
+            $key = Read-BkRegistryKey -Path $where.Source
             if ($null -eq $key) {
                 continue
             }
@@ -268,7 +260,7 @@ function Get-BkStartup {
         @{ Location = 'AppInit'; Scope = 'Machine'; Is32Bit = $true; Source = "$hklmNt32\Windows"; StartupApprovedPath = $null }
     )
     foreach ($where in $appInitKeys) {
-        $key = & $readKey $where.Source
+        $key = Read-BkRegistryKey -Path $where.Source
         if ($null -eq $key) {
             continue
         }
