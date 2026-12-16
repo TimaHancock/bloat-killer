@@ -8,14 +8,19 @@
 ## Planned PRs
 | PR | What | Card section (PLAN §4.1) |
 |---|---|---|
-| 010 | Split the scheduled-task timing into "query" and "reading", to find what makes that scan take 33 s | (Epic 01 follow-up) |
-| 011 | File identity and trust: version info, signature, SHA-256, file dates; resolve bare program names (`powershell.exe`) to a full path | Identity, Trust |
-| 012 | Origin: the installed program (Uninstall entries) or Store package that owns a file | Origin |
-| 013 | Lineage (parent chain, children) and the svchost breakdown (which services share a process) | Lineage, For svchost |
-| 014 | Network: listening ports and remote connections per process | Behaviour |
-| 015 | `Get-BloatInfo`: the card, including every way the same program starts | all of the above, How it starts |
+| 010 | Split the scheduled-task timing into "query" and "reading", to find what makes that scan take 33 s | none: an Epic 01 follow-up |
+| 011 | File identity and trust: version info, signature, SHA-256, file dates; resolve bare program names (`powershell.exe`) to a full path (deferred from Epic 01) | Identity, Trust |
+| 012 | Origin: the installed program that owns a file (Uninstall entries, which include MSI products; machine-wide or per-user from where the entry is), or its Store package | Origin |
+| 013 | Lineage: parent chain, children, command line, and the account a process runs as (deferred from PR 002). svchost breakdown: which services share a process, so a service's CPU and memory can be shown (deferred from PR 006) | Lineage, For svchost |
+| 014 | Network: listening ports and remote connections per process. The rest of Behaviour (CPU now and average, memory, handles, threads, uptime) already comes from the process collector | Behaviour |
+| 015 | `Get-BloatInfo`: the card, including every way the same program starts that the collectors know, and for a scheduled task its last run, last result and next run (deferred from PR 005) | all of the above, How it starts |
 | 016 | `Show-BloatInfo` (HTML) and `Export-BloatInfoCard -Redact` | presentation |
 
-The card's **Knowledge base** and **Verdict** sections come with Phase 3 (the bloat and protected lists, the verdict engine); in this epic they show "not assessed yet".
+**Phase 2 is done when** (PLAN §7): a made-up item renders a complete card, and redaction removes the username, computer name and domain (not just profile paths).
 
+**Not in this epic:**
+- The card's **Knowledge base** and **Verdict** sections: Phase 3 (the bloat and protected lists, the verdict engine). Here they show "not assessed yet".
+- **"Relaunched N times since boot":** a single scan can't see past restarts; Windows keeps that only in audit logs that are usually off. Phase 3's "respawns quickly" check will stop and watch instead.
+- **WMI event subscriptions** stay deferred (your Epic 01 answer), so "every way it starts" means every way the collectors find; the card says WMI isn't checked.
+- A task's raw XML (PR 005): nothing on the card needs it.
 The handoff (test steps, decisions made for you, review summaries) is written here when the epic is ready for your test.

@@ -3,6 +3,11 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.7.2] - Unreleased
+
+### Added
+- Scheduled-task collector: `-Verbose` shows how long the Windows query took and how long reading the tasks took, separately, to find what makes that scan slow (PR 010).
+
 ## [0.7.1] - Unreleased
 
 ### Added
