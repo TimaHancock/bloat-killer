@@ -3,6 +3,15 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - Unreleased
+
+### Added
+- `Get-BkService` (private collector): read-only snapshot of every service, including delayed and trigger start, account, parsed binary path, svchost group and ServiceDll, per-user instances (by the registry `Type` bit), and required/dependent services, including members of required load-order groups (PR 003).
+- `Get-BkRegistryKey` adapter (private, read-only): returns `$null` for a missing key and throws when a key can't be read.
+- `Split-BkCommandLine` helper (private, no system access): splits command lines into executable path and arguments.
+- `ConvertTo-BkExpandedPath` helper (private, no system access): normalises a stored path (quotes, `\??\`, `\SystemRoot\`, `%VARIABLES%`) without splitting on spaces.
+- New folder `Private/Helpers/` for functions with no system access, shared by collectors.
+
 ## [0.2.0] - Unreleased
 
 ### Added

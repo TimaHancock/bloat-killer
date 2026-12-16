@@ -1,0 +1,66 @@
+{
+  "_note": "Made-up registry data, keyed by path. FakeLockedSvc is handled by the test (it throws). FakeGhostSvc is deliberately absent.",
+  "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\FakeVendorUpdateSvc": {
+    "Values": { "DelayedAutostart": 1, "DependOnService": ["FakeBaseSvc", "fakenetprovidersvc", ""], "DependOnGroup": ["FakeNetworkProvider"] },
+    "SubKeyNames": []
+  },
+  "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\FakeBaseSvc": {
+    "Values": {},
+    "SubKeyNames": []
+  },
+  "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\FakeSharedSvc": {
+    "Values": { "DelayedAutostart": 1 },
+    "SubKeyNames": ["Parameters", "TriggerInfo"]
+  },
+  "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\FakeSharedSvc\\Parameters": {
+    "Values": { "ServiceDll": "%BK_TEST_ROOT%\\System32\\fakeshared.dll" },
+    "SubKeyNames": []
+  },
+  "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\FakeLegacySharedSvc": {
+    "Values": { "ServiceDll": "C:\\Program Files\\Fake Vendor\\fake legacy.dll" },
+    "SubKeyNames": []
+  },
+  "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\FakeToolsSvc": {
+    "Values": {},
+    "SubKeyNames": []
+  },
+  "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\FakeTelemetrySvc": {
+    "Values": { "DelayedAutostart": 1 },
+    "SubKeyNames": []
+  },
+  "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\FakeUserSvc": {
+    "_note": "Type 80 = 0x50: per-user template bit (0x40) + shared process (0x10), no instance bit",
+    "Values": { "Type": 80 },
+    "SubKeyNames": ["Parameters"]
+  },
+  "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\FakeUserSvc\\Parameters": {
+    "Values": { "ServiceDll": "C:\\Windows\\System32\\fakeuser.dll" },
+    "SubKeyNames": []
+  },
+  "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\FakeUserSvc_3f2a1": {
+    "_note": "Type 208 = 0xD0: instance bit (0x80) + template bit (0x40) + shared process (0x10)",
+    "Values": { "Type": 208 },
+    "SubKeyNames": ["Parameters"]
+  },
+  "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\FakeUserSvc_3f2a1\\Parameters": {
+    "Values": { "ServiceDll": "C:\\Windows\\System32\\fakeuser.dll" },
+    "SubKeyNames": []
+  },
+  "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\FakeOrphan_1a": {
+    "_note": "Type 16 = 0x10: own process, no per-user bits",
+    "Values": { "Type": 16 },
+    "SubKeyNames": []
+  },
+  "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\FakeEmptyQuotesSvc": {
+    "Values": {},
+    "SubKeyNames": []
+  },
+  "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\FakeNetProviderSvc": {
+    "Values": { "Group": "FakeNetworkProvider" },
+    "SubKeyNames": []
+  },
+  "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\FakeNoPathSvc": {
+    "Values": {},
+    "SubKeyNames": []
+  }
+}
