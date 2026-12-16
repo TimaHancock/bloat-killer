@@ -63,7 +63,7 @@ Windows starts a bare `name.exe` from: the program's own folder and the current 
 | Path given but no file there | `Exists $false`, other fields `$null`; no signature or hash call |
 | Version resource empty (scripts, some tools) | those fields `$null` (empty text becomes `$null`) |
 | Signature or hash fails (access denied, file locked) | that part `$null`, verbose naming the part and reason; the rest still filled |
-| File unreadable for size and version | `Exists $true` cannot be confirmed: `Exists $null`, verbose |
+| Size and version unreadable (access denied) | `Exists $null` (unknown), verbose; signature and hash still tried |
 
 ## 4. Files
 | File | Change |

@@ -3,6 +3,11 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.8.0] - Unreleased
+
+### Added
+- File identity and trust for the context card: `Get-BkFileInfo` (in the new `Enrich/` folder) reports a program's version resource (description, product, company, version, original file name), size, dates, signature (status, Authenticode or catalog, Windows component, signer, issuer, timestamper) and SHA-256. Each part that can't be read is left empty with a verbose message. New adapters `Get-BkFileItem`, `Get-BkFileSignature`, `Get-BkFileHash`; new helper `Resolve-BkExecutablePath` finds a bare program name (`powershell.exe`) the way Windows does. Nothing calls it yet; `Get-BloatInfo` will (PR 011).
+
 ## [0.7.2] - Unreleased
 
 ### Added
