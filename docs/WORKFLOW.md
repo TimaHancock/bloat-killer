@@ -53,6 +53,6 @@ Questions that don't block the work wait for the epic handoff, with the recommen
 |---|---|---|
 | (Phase 1, first half) | 001 scaffold, 002 process collector | ✅ Tested by you, merged |
 | **01 — Read-only collectors** | 003 services, 004 startup items, 005 scheduled tasks, 006 `Invoke-BloatScan`, 007 registry helper and timings, 008–009 Store-app startup entries | ✅ Tested by you, merged: [handoff](epics/01-collectors.md) |
-| **02 — Enrichment + context card (Phase 2)** | 010–016, see the [epic outline](epics/02-enrichment.md) | 🔨 In progress |
+| **02 — Enrichment + context card (Phase 2)** | 010 (Epic 01 follow-up), 011–016, see the [epic outline](epics/02-enrichment.md) | 🔨 In progress |
 | 03 — Indicators, verdicts, report (Phase 3) | to be planned | |
 | 04 — Actions, restore, drift (Phase 4) | to be planned | |
