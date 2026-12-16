@@ -1,0 +1,307 @@
+<#
+    Tests for the Get-BkStartup collector.
+
+    Nothing here reads the real registry or real Startup folders:
+      Get-BkRegistryKey -> made-up keys from tests\Fixtures\StartupRegistry.json
+                           (HKCU Policies Run throws access denied)
+      Get-BkFolderFile  -> made-up Startup folder listings (below)
+      Get-BkShortcut    -> made-up shortcut targets (below; Broken.lnk throws)
+    $env:ProgramData and $env:APPDATA point at fake folders during the tests.
+#>
+
+BeforeAll {
+    $script:ManifestPath = Join-Path -Path $PSScriptRoot -ChildPath '..\..\..\..\src\BloatKiller\BloatKiller.psd1'
+    Import-Module -Name $ManifestPath -Force -ErrorAction Stop
+
+    . (Join-Path -Path $PSScriptRoot -ChildPath '..\..\..\Shared\ConvertFrom-BkRegistryFixture.ps1')
+    $fixtures = Join-Path -Path $PSScriptRoot -ChildPath '..\..\..\Fixtures'
+    $script:RegistryByPath = ConvertFrom-BkRegistryFixture -Path (Join-Path $fixtures 'StartupRegistry.json')
+
+    $script:MachineFolder = 'C:\FakeProgramData\Microsoft\Windows\Start Menu\Programs\Startup'
+    $script:UserFolder = 'C:\FakeAppData\Microsoft\Windows\Start Menu\Programs\Startup'
+    $script:FilesByFolder = @{
+        $MachineFolder = @('FakeAll.lnk', 'desktop.ini', 'fakesetup.bat')
+        $UserFolder    = @('FakeChat.lnk', 'Broken.lnk', 'Advertised.lnk')
+    }
+    $script:Shortcuts = @{
+        "$MachineFolder\FakeAll.lnk"  = @{ TargetPath = '%BK_TEST_ROOT%\FakeAll\all.exe'; Arguments = '' }
+        "$UserFolder\FakeChat.lnk"    = @{ TargetPath = 'C:\Program Files\FakeChat\chat.exe'; Arguments = ' --min ' }
+        "$UserFolder\Advertised.lnk"  = @{ TargetPath = ''; Arguments = '' }
+    }
+
+    $script:HklmCv = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion'
+    $script:HkcuCv = 'HKCU:\Software\Microsoft\Windows\CurrentVersion'
+    $script:HklmNt = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+    $script:Ifeo = "$HklmNt\Image File Execution Options"
+
+    function Invoke-Collector {
+        InModuleScope BloatKiller { Get-BkStartup }
+    }
+
+    function Get-Entry {
+        param([string] $Source, [string] $Name)
+        @($script:Result | Where-Object { $_.Source -eq $Source -and $_.Name -eq $Name })
+    }
+}
+
+AfterAll {
+    Remove-Module -Name BloatKiller -Force -ErrorAction SilentlyContinue
+}
+
+Describe 'Get-BkStartup' {
+
+    BeforeAll {
+        $script:SavedProgramData = $env:ProgramData
+        $script:SavedAppData = $env:APPDATA
+        $env:ProgramData = 'C:\FakeProgramData'
+        $env:APPDATA = 'C:\FakeAppData'
+        $env:BK_TEST_ROOT = 'C:\FakeRoot'
+
+        Mock -CommandName Get-BkRegistryKey -ModuleName BloatKiller -MockWith {
+            if ($Path -eq 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Policies\Explorer\Run') {
+                throw [System.UnauthorizedAccessException]::new('Access is denied.')
+            }
+            $script:RegistryByPath[$Path]
+        }
+        Mock -CommandName Get-BkFolderFile -ModuleName BloatKiller -MockWith {
+            foreach ($name in $script:FilesByFolder[$Path]) {
+                [pscustomobject]@{ Name = $name; FullName = "$Path\$name" }
+            }
+        }
+        Mock -CommandName Get-BkShortcut -ModuleName BloatKiller -MockWith {
+            if ($Path -like '*\Broken.lnk') {
+                throw 'The shortcut file is damaged.'
+            }
+            [pscustomobject]$script:Shortcuts[$Path]
+        }
+        Mock -CommandName Write-Verbose -ModuleName BloatKiller
+    }
+
+    AfterAll {
+        $env:ProgramData = $script:SavedProgramData
+        $env:APPDATA = $script:SavedAppData
+        Remove-Item -Path Env:\BK_TEST_ROOT -ErrorAction SilentlyContinue
+    }
+
+    Context 'full snapshot' {
+        BeforeAll {
+            $script:Result = @(Invoke-Collector)
+        }
+
+        It 'returns one object per startup entry' {
+            $Result.Count | Should -Be 18
+        }
+
+        It 'lists each location with the right Location, Scope and Is32Bit' {
+            $summary = $Result | Group-Object Location, Scope, Is32Bit | ForEach-Object { '{0}={1}' -f $_.Name, $_.Count } | Sort-Object
+            $summary | Should -Be @(
+                'AppInit, Machine, False=2'
+                'AppInit, Machine, True=1'
+                'IFEO, Machine, False=1'
+                'PolicyRun, Machine, False=1'
+                'Run, Machine, False=1'
+                'Run, Machine, True=1'
+                'Run, User, False=2'
+                'RunOnce, User, False=1'
+                'StartupFolder, Machine, False=2'
+                'StartupFolder, User, False=3'
+                'Winlogon, Machine, False=3'
+            )
+        }
+
+        It 'splits an unquoted Run command with spaces' {
+            $entry = Get-Entry "$HklmCv\Run" 'FakeUpdater'
+            $entry.Command | Should -Be 'C:\Program Files\Fake Vendor\updater.exe /silent'
+            $entry.ExecutablePath | Should -Be 'C:\Program Files\Fake Vendor\updater.exe'
+            $entry.Arguments | Should -Be '/silent'
+            $entry.IsQuoted | Should -BeFalse
+        }
+
+        It 'reads an enabled flag (first byte 06)' {
+            $entry = Get-Entry "$HklmCv\Run" 'FakeUpdater'
+            $entry.IsEnabled | Should -BeTrue
+            $entry.StartupApprovedPath | Should -Be "$HklmCv\Explorer\StartupApproved\Run"
+        }
+
+        It 'reads a disabled flag and when it was disabled' {
+            $entry = Get-Entry "$HkcuCv\Run" 'FakeVendorTray'
+            $entry.IsEnabled | Should -BeFalse
+            $entry.DisabledAt.ToUniversalTime() | Should -Be ([DateTime]::new(2026, 3, 1, 9, 30, 0, [DateTimeKind]::Utc))
+            $entry.ExecutablePath | Should -Be 'C:\Program Files\FakeVendor\tray.exe'
+            $entry.IsQuoted | Should -BeTrue
+        }
+
+        It 'uses the Run32 flag for the 32-bit Run key, matching names whatever their case' {
+            $entry = Get-Entry 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run' 'FakeHelper32'
+            $entry.StartupApprovedPath | Should -Be "$HklmCv\Explorer\StartupApproved\Run32"
+            $entry.IsEnabled | Should -BeFalse
+            $entry.DisabledAt | Should -BeNullOrEmpty
+        }
+
+        It 'skips a value with blank data and ignores a flag with no matching entry' {
+            Get-Entry "$HkcuCv\Run" 'FakeBlank' | Should -BeNullOrEmpty
+            Get-Entry "$HkcuCv\Run" 'FakeOrphanFlag' | Should -BeNullOrEmpty
+        }
+
+        It 'lists the unnamed default value as (Default)' {
+            (Get-Entry "$HkcuCv\Run" '(Default)').ExecutablePath | Should -Be 'C:\Fake\default.exe'
+        }
+
+        It 'treats RunOnce and PolicyRun entries as enabled, with no flag key' {
+            foreach ($entry in @((Get-Entry "$HkcuCv\RunOnce" 'FakeOnce'), (Get-Entry "$HklmCv\Policies\Explorer\Run" 'FakePolicy'))) {
+                $entry.IsEnabled | Should -BeTrue
+                $entry.StartupApprovedPath | Should -BeNullOrEmpty
+            }
+        }
+
+        It 'resolves a shortcut to its target and arguments' {
+            $entry = Get-Entry $UserFolder 'FakeChat.lnk'
+            $entry.ExecutablePath | Should -Be 'C:\Program Files\FakeChat\chat.exe'
+            $entry.Arguments | Should -Be '--min'
+            $entry.Command | Should -Be '"C:\Program Files\FakeChat\chat.exe" --min'
+            $entry.IsQuoted | Should -BeNullOrEmpty
+        }
+
+        It 'expands variables in a shortcut target' {
+            $entry = Get-Entry $MachineFolder 'FakeAll.lnk'
+            $entry.ExecutablePath | Should -Be 'C:\FakeRoot\FakeAll\all.exe'
+            $entry.Arguments | Should -BeNullOrEmpty
+        }
+
+        It 'reads Startup folder flags from the StartupFolder key' {
+            $entry = Get-Entry $UserFolder 'FakeChat.lnk'
+            $entry.StartupApprovedPath | Should -Be "$HkcuCv\Explorer\StartupApproved\StartupFolder"
+            $entry.IsEnabled | Should -BeFalse
+            (Get-Entry $MachineFolder 'FakeAll.lnk').StartupApprovedPath | Should -Be "$HklmCv\Explorer\StartupApproved\StartupFolder"
+            (Get-Entry $MachineFolder 'FakeAll.lnk').IsEnabled | Should -BeTrue
+        }
+
+        It 'lists a non-shortcut file as running itself' {
+            $entry = Get-Entry $MachineFolder 'fakesetup.bat'
+            $entry.ExecutablePath | Should -Be "$MachineFolder\fakesetup.bat"
+            $entry.Command | Should -Be "$MachineFolder\fakesetup.bat"
+        }
+
+        It 'skips desktop.ini' {
+            Get-Entry $MachineFolder 'desktop.ini' | Should -BeNullOrEmpty
+        }
+
+        It 'still lists a shortcut that cannot be read, or that has no target' {
+            foreach ($name in 'Broken.lnk', 'Advertised.lnk') {
+                $entry = Get-Entry $UserFolder $name
+                $entry.Command | Should -Be "$UserFolder\$name"
+                $entry.ExecutablePath | Should -BeNullOrEmpty
+            }
+        }
+
+        It 'lists Winlogon Shell, and each Userinit item separately' {
+            $winlogon = @($Result | Where-Object Location -eq 'Winlogon')
+            ($winlogon | ForEach-Object { '{0}: {1}' -f $_.Name, $_.ExecutablePath }) | Should -Be @(
+                'Shell: explorer.exe'
+                'Userinit: C:\Windows\system32\userinit.exe'
+                'Userinit: C:\Fake\extra.exe'
+            )
+            $winlogon[0].Source | Should -Be "$HklmNt\Winlogon"
+        }
+
+        It 'lists IFEO programs only when they have a Debugger' {
+            $entry = Get-Entry "$Ifeo\fakeapp.exe" 'fakeapp.exe'
+            $entry.ExecutablePath | Should -Be 'C:\Fake\hijack.exe'
+            $entry.Arguments | Should -Be '--wrap'
+            Get-Entry "$Ifeo\fakecompat.exe" 'fakecompat.exe' | Should -BeNullOrEmpty
+        }
+
+        It 'lists each AppInit DLL, enabled only when LoadAppInit_DLLs is 1' {
+            $appInit = @($Result | Where-Object Location -eq 'AppInit')
+            ($appInit | ForEach-Object { '{0} {1}' -f $_.ExecutablePath, $_.IsEnabled }) | Should -Be @(
+                'C:\Fake\one.dll False'
+                'C:\FakeRoot\two.dll False'
+                'C:\Fake\wow32.dll True'
+            )
+        }
+
+        It 'reports a locked key once and carries on' {
+            Should -Invoke Write-Verbose -ModuleName BloatKiller -Scope Context -Times 1 -Exactly -ParameterFilter {
+                $Message -like '*Policies\Explorer\Run*Access is denied*'
+            }
+        }
+
+        It 'reports an unreadable shortcut' {
+            Should -Invoke Write-Verbose -ModuleName BloatKiller -Scope Context -Times 1 -Exactly -ParameterFilter {
+                $Message -like '*Broken.lnk*'
+            }
+        }
+
+        It 'lists only the two Startup folders' {
+            Should -Invoke Get-BkFolderFile -ModuleName BloatKiller -Scope Context -Times 1 -Exactly -ParameterFilter { $Path -eq $script:MachineFolder }
+            Should -Invoke Get-BkFolderFile -ModuleName BloatKiller -Scope Context -Times 1 -Exactly -ParameterFilter { $Path -eq $script:UserFolder }
+            Should -Invoke Get-BkFolderFile -ModuleName BloatKiller -Scope Context -Times 2 -Exactly
+        }
+
+        It 'returns BloatKiller.StartupItem objects with properties in the planned order' {
+            $Result[0].PSObject.TypeNames[0] | Should -Be 'BloatKiller.StartupItem'
+            $Result[0].PSObject.Properties.Name | Should -Be @(
+                'Name', 'Location', 'Scope', 'Is32Bit', 'Source', 'Command',
+                'ExecutablePath', 'Arguments', 'IsQuoted', 'IsEnabled', 'DisabledAt',
+                'StartupApprovedPath'
+            )
+        }
+    }
+
+    Context 'registry reads' {
+        It 'reads exactly the expected registry keys' {
+            $expected = @(
+                "$HklmCv\Run", "$HklmCv\Explorer\StartupApproved\Run"
+                'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run', "$HklmCv\Explorer\StartupApproved\Run32"
+                "$HkcuCv\Run", "$HkcuCv\Explorer\StartupApproved\Run"
+                "$HklmCv\RunOnce", 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\RunOnce', "$HkcuCv\RunOnce"
+                "$HklmCv\Policies\Explorer\Run", "$HkcuCv\Policies\Explorer\Run"
+                "$HklmCv\Explorer\StartupApproved\StartupFolder", "$HkcuCv\Explorer\StartupApproved\StartupFolder"
+                "$HklmNt\Winlogon", 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Winlogon'
+                $Ifeo, "$Ifeo\fakeapp.exe", "$Ifeo\fakecompat.exe"
+                'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows NT\CurrentVersion\Image File Execution Options'
+                "$HklmNt\Windows", 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows NT\CurrentVersion\Windows'
+            )
+            $script:ReadPaths = [System.Collections.Generic.List[string]]::new()
+            Mock -CommandName Get-BkRegistryKey -ModuleName BloatKiller -MockWith {
+                $script:ReadPaths.Add($Path)
+                $script:RegistryByPath[$Path]
+            }
+            $script:Result = @(Invoke-Collector)
+            ($ReadPaths | Sort-Object) | Should -Be ($expected | Sort-Object)
+        }
+    }
+
+    Context 'Windows Script Host blocked' {
+        BeforeAll {
+            Mock -CommandName Get-BkShortcut -ModuleName BloatKiller -MockWith { throw 'Blocked by policy.' }
+            $script:Result = @(Invoke-Collector)
+        }
+
+        It 'still lists every shortcut' {
+            @($Result | Where-Object Name -like '*.lnk').Count | Should -Be 4
+        }
+
+        It 'logs the failure once per folder, not once per shortcut' {
+            Should -Invoke Write-Verbose -ModuleName BloatKiller -Scope Context -Times 2 -Exactly -ParameterFilter {
+                $Message -like 'Could not read shortcut*'
+            }
+        }
+    }
+
+    Context 'APPDATA not set' {
+        BeforeAll {
+            Remove-Item -Path Env:\APPDATA
+            $script:Result = @(Invoke-Collector)
+        }
+
+        AfterAll {
+            $env:APPDATA = 'C:\FakeAppData'
+        }
+
+        It 'skips the user Startup folder and still lists the rest' {
+            @($Result | Where-Object { $_.Location -eq 'StartupFolder' -and $_.Scope -eq 'User' }).Count | Should -Be 0
+            @($Result | Where-Object { $_.Location -eq 'StartupFolder' -and $_.Scope -eq 'Machine' }).Count | Should -Be 2
+        }
+    }
+}

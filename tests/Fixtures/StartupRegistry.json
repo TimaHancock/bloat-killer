@@ -1,0 +1,60 @@
+{
+  "_note": "Made-up startup registry data for Get-BkStartup tests, keyed by the exact path the collector reads. StartupApproved values are byte arrays: first byte even = enabled, odd = disabled; bytes 4-11 of [3,0,0,0,0,28,170,249,93,169,220,1] are the FILETIME for 2026-03-01 09:30 UTC. HKCU Policies Run is locked (the test mock throws). Missing paths stand for keys that don't exist.",
+
+  "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run": {
+    "Values": { "FakeUpdater": "C:\\Program Files\\Fake Vendor\\updater.exe /silent" }
+  },
+  "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run": {
+    "Values": { "FakeUpdater": [6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }
+  },
+  "HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Run": {
+    "Values": { "FakeHelper32": "\"C:\\Program Files (x86)\\Fake\\helper.exe\"" }
+  },
+  "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run32": {
+    "Values": { "fakehelper32": [3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }
+  },
+  "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run": {
+    "Values": {
+      "FakeVendorTray": "\"C:\\Program Files\\FakeVendor\\tray.exe\" /min",
+      "FakeBlank": "  ",
+      "(default)": "C:\\Fake\\default.exe"
+    }
+  },
+  "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run": {
+    "Values": {
+      "FakeVendorTray": [3, 0, 0, 0, 0, 28, 170, 249, 93, 169, 220, 1],
+      "FakeOrphanFlag": [3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    }
+  },
+  "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce": {
+    "Values": { "FakeOnce": "C:\\Fake\\once.exe --finish" }
+  },
+  "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer\\Run": {
+    "Values": { "FakePolicy": "C:\\Fake\\policy.exe" }
+  },
+  "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\StartupFolder": {
+    "Values": { "FakeChat.lnk": [3, 0, 0, 0, 0, 28, 170, 249, 93, 169, 220, 1] }
+  },
+  "HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon": {
+    "Values": {
+      "Shell": "explorer.exe",
+      "Userinit": "C:\\Windows\\system32\\userinit.exe,C:\\Fake\\extra.exe,",
+      "AutoRestartShell": 1
+    }
+  },
+  "HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options": {
+    "SubKeyNames": ["fakeapp.exe", "fakecompat.exe"]
+  },
+  "HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\fakeapp.exe": {
+    "Values": { "Debugger": "C:\\Fake\\hijack.exe --wrap" }
+  },
+  "HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\fakecompat.exe": {
+    "Values": { "DisableHeapLookaside": 1 }
+  },
+  "HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Windows": {
+    "Values": { "AppInit_DLLs": "C:\\Fake\\one.dll, %BK_TEST_ROOT%\\two.dll", "LoadAppInit_DLLs": 0 }
+  },
+  "HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows NT\\CurrentVersion\\Windows": {
+    "Values": { "AppInit_DLLs": "C:\\Fake\\wow32.dll", "LoadAppInit_DLLs": 1 }
+  }
+}
