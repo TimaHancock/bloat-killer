@@ -33,7 +33,7 @@ BeforeAll {
     $script:HkcuCv = 'HKCU:\Software\Microsoft\Windows\CurrentVersion'
     $script:HklmNt = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
     $script:Ifeo = "$HklmNt\Image File Execution Options"
-    $script:Sad = 'HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData'
+    $script:PackagedRoot = 'HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData'
 
     function Invoke-Collector {
         InModuleScope BloatKiller { Get-BkStartup }
@@ -280,21 +280,21 @@ Describe 'Get-BkStartup' {
             $script:Packaged = @($Result | Where-Object Location -eq 'PackagedApp')
             function Get-PackagedEntry {
                 param([string] $Family, [string] $TaskId)
-                $script:Packaged | Where-Object Source -eq "$script:Sad\$Family\$TaskId"
+                $script:Packaged | Where-Object Source -eq "$script:PackagedRoot\$Family\$TaskId"
             }
         }
 
         It 'lists one entry per subkey with a State, skipping other subkeys and locked keys' {
             ($Packaged.Source | Sort-Object) | Should -Be @(
-                "$Sad\Contoso.FakeChat_8fakepub01\FakeChatStartup"
-                "$Sad\Contoso.FakeNotes_8fakepub01\NotesStartup"
-                "$Sad\Fabrikam.FakeSync_9fakepub02\SyncDisabled"
-                "$Sad\Fabrikam.FakeSync_9fakepub02\SyncHugeState"
-                "$Sad\Fabrikam.FakeSync_9fakepub02\SyncOddState"
-                "$Sad\Fabrikam.FakeSync_9fakepub02\SyncPolicyOff"
-                "$Sad\Fabrikam.FakeSync_9fakepub02\SyncPolicyOn"
-                "$Sad\Fabrikam.FakeSync_9fakepub02\SyncTextState"
-                "$Sad\MalformedFamily\Task"
+                "$PackagedRoot\Contoso.FakeChat_8fakepub01\FakeChatStartup"
+                "$PackagedRoot\Contoso.FakeNotes_8fakepub01\NotesStartup"
+                "$PackagedRoot\Fabrikam.FakeSync_9fakepub02\SyncDisabled"
+                "$PackagedRoot\Fabrikam.FakeSync_9fakepub02\SyncHugeState"
+                "$PackagedRoot\Fabrikam.FakeSync_9fakepub02\SyncOddState"
+                "$PackagedRoot\Fabrikam.FakeSync_9fakepub02\SyncPolicyOff"
+                "$PackagedRoot\Fabrikam.FakeSync_9fakepub02\SyncPolicyOn"
+                "$PackagedRoot\Fabrikam.FakeSync_9fakepub02\SyncTextState"
+                "$PackagedRoot\MalformedFamily\Task"
             )
         }
 
@@ -303,15 +303,15 @@ Describe 'Get-BkStartup' {
             (Get-PackagedEntry 'MalformedFamily' 'Task').Name | Should -Be 'MalformedFamily'
         }
 
-        It 'maps State <State> to IsEnabled = <Expected>' -ForEach @(
-            @{ State = '0 Disabled'; Family = 'Fabrikam.FakeSync_9fakepub02'; TaskId = 'SyncDisabled'; Expected = $false }
-            @{ State = '1 DisabledByUser'; Family = 'Contoso.FakeNotes_8fakepub01'; TaskId = 'NotesStartup'; Expected = $false }
-            @{ State = '2 Enabled'; Family = 'Contoso.FakeChat_8fakepub01'; TaskId = 'FakeChatStartup'; Expected = $true }
-            @{ State = '3 DisabledByPolicy'; Family = 'Fabrikam.FakeSync_9fakepub02'; TaskId = 'SyncPolicyOff'; Expected = $false }
-            @{ State = '4 EnabledByPolicy'; Family = 'Fabrikam.FakeSync_9fakepub02'; TaskId = 'SyncPolicyOn'; Expected = $true }
-            @{ State = '7 (not defined)'; Family = 'Fabrikam.FakeSync_9fakepub02'; TaskId = 'SyncOddState'; Expected = $null }
-            @{ State = 'too large for a DWORD'; Family = 'Fabrikam.FakeSync_9fakepub02'; TaskId = 'SyncHugeState'; Expected = $null }
-            @{ State = 'text "2"'; Family = 'Fabrikam.FakeSync_9fakepub02'; TaskId = 'SyncTextState'; Expected = $null }
+        It 'maps State <Case> to IsEnabled = <Expected>' -ForEach @(
+            @{ Case = '0 Disabled'; Family = 'Fabrikam.FakeSync_9fakepub02'; TaskId = 'SyncDisabled'; Expected = $false }
+            @{ Case = '1 DisabledByUser'; Family = 'Contoso.FakeNotes_8fakepub01'; TaskId = 'NotesStartup'; Expected = $false }
+            @{ Case = '2 Enabled'; Family = 'Contoso.FakeChat_8fakepub01'; TaskId = 'FakeChatStartup'; Expected = $true }
+            @{ Case = '3 DisabledByPolicy'; Family = 'Fabrikam.FakeSync_9fakepub02'; TaskId = 'SyncPolicyOff'; Expected = $false }
+            @{ Case = '4 EnabledByPolicy'; Family = 'Fabrikam.FakeSync_9fakepub02'; TaskId = 'SyncPolicyOn'; Expected = $true }
+            @{ Case = '7 (not defined)'; Family = 'Fabrikam.FakeSync_9fakepub02'; TaskId = 'SyncOddState'; Expected = $null }
+            @{ Case = 'too large for a DWORD'; Family = 'Fabrikam.FakeSync_9fakepub02'; TaskId = 'SyncHugeState'; Expected = $null }
+            @{ Case = 'text "2"'; Family = 'Fabrikam.FakeSync_9fakepub02'; TaskId = 'SyncTextState'; Expected = $null }
         ) {
             (Get-PackagedEntry $Family $TaskId).IsEnabled | Should -Be $Expected
         }
@@ -327,11 +327,11 @@ Describe 'Get-BkStartup' {
             Should -Invoke Write-Verbose -ModuleName BloatKiller -Scope Context -Times 1 -Exactly -ParameterFilter { $Message -like "*\SyncLocked'*Access is denied*" }
         }
 
-        It 'fills the other fields as planned' {
+        It 'is per user, 64-bit view, with no command, path or StartupApproved key' {
             $entry = Get-PackagedEntry 'Contoso.FakeChat_8fakepub01' 'FakeChatStartup'
             $entry.Scope | Should -Be 'User'
             $entry.Is32Bit | Should -BeExactly $false
-            $entry.Command | Should -BeNullOrEmpty
+            $null -eq $entry.Command | Should -BeTrue
             $entry.ExecutablePath | Should -BeNullOrEmpty
             $entry.Arguments | Should -BeNullOrEmpty
             $entry.IsQuoted | Should -BeNullOrEmpty    # quoting doesn't apply: there is no command line
@@ -370,11 +370,11 @@ Describe 'Get-BkStartup' {
                 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows NT\CurrentVersion\Image File Execution Options'
                 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\fake32.exe'
                 "$HklmNt\Windows", 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows NT\CurrentVersion\Windows'
-                $Sad
-                foreach ($family in 'Contoso.FakeChat_8fakepub01', 'Contoso.FakeNotes_8fakepub01', 'Fabrikam.FakeSync_9fakepub02', 'Contoso.FakeLocked_8fakepub01', 'Contoso.NoStartup_8fakepub01', 'MalformedFamily') { "$Sad\$family" }
-                "$Sad\Contoso.FakeChat_8fakepub01\FakeChatStartup", "$Sad\Contoso.FakeChat_8fakepub01\Schemas", "$Sad\Contoso.FakeNotes_8fakepub01\NotesStartup"
-                foreach ($entry in 'SyncDisabled', 'SyncHugeState', 'SyncPolicyOff', 'SyncPolicyOn', 'SyncOddState', 'SyncTextState', 'SyncLocked') { "$Sad\Fabrikam.FakeSync_9fakepub02\$entry" }
-                "$Sad\Contoso.NoStartup_8fakepub01\PersistedStorageItemTable", "$Sad\MalformedFamily\Task"
+                $PackagedRoot
+                foreach ($family in 'Contoso.FakeChat_8fakepub01', 'Contoso.FakeNotes_8fakepub01', 'Fabrikam.FakeSync_9fakepub02', 'Contoso.FakeLocked_8fakepub01', 'Contoso.NoStartup_8fakepub01', 'MalformedFamily') { "$PackagedRoot\$family" }
+                "$PackagedRoot\Contoso.FakeChat_8fakepub01\FakeChatStartup", "$PackagedRoot\Contoso.FakeChat_8fakepub01\Schemas", "$PackagedRoot\Contoso.FakeNotes_8fakepub01\NotesStartup"
+                foreach ($entry in 'SyncDisabled', 'SyncHugeState', 'SyncPolicyOff', 'SyncPolicyOn', 'SyncOddState', 'SyncTextState', 'SyncLocked') { "$PackagedRoot\Fabrikam.FakeSync_9fakepub02\$entry" }
+                "$PackagedRoot\Contoso.NoStartup_8fakepub01\PersistedStorageItemTable", "$PackagedRoot\MalformedFamily\Task"
             )
             $script:ReadPaths = [System.Collections.Generic.List[string]]::new()
             Mock -CommandName Get-BkRegistryKey -ModuleName BloatKiller -MockWith {

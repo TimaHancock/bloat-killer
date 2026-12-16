@@ -24,7 +24,7 @@ function Get-BkStartup {
         A location that can't be read is skipped with a Write-Verbose message;
         a missing one is skipped silently. A command value that isn't text can't be run
         by Windows, so it is skipped with a Write-Verbose message. A packaged
-        task whose State isn't a number from 0 to 4 is listed with IsEnabled
+        task whose State isn't a DWORD from 0 to 4 is listed with IsEnabled
         $null (unknown), also with a message. Nothing is changed.
 
     .OUTPUTS
@@ -45,8 +45,13 @@ function Get-BkStartup {
     $hkcuNt = 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion'
     $startupSubPath = 'Microsoft\Windows\Start Menu\Programs\Startup'
 
+    # A flag with no disable time: for locations that keep only on/off.
+    $newFlag = {
+        param([AllowNull()] [object] $IsEnabled)
+        [pscustomobject]@{ PSTypeName = 'BloatKiller.StartupFlag'; IsEnabled = $IsEnabled; DisabledAt = $null }
+    }
     $flagEnabled = ConvertFrom-BkStartupApprovedValue -Data $null
-    $flagUnknown = [pscustomobject]@{ PSTypeName = 'BloatKiller.StartupFlag'; IsEnabled = $null; DisabledAt = $null }
+    $flagUnknown = & $newFlag $null
 
     # --- Small local helpers -------------------------------------------------
     # StartupApproved value name -> flag. Hashtable keys ignore case, as Windows
@@ -269,11 +274,7 @@ function Get-BkStartup {
         if ($null -eq $key) {
             continue
         }
-        $flag = [pscustomobject]@{
-            PSTypeName = 'BloatKiller.StartupFlag'
-            IsEnabled  = (($key.Values['LoadAppInit_DLLs'] -as [int]) -eq 1)
-            DisabledAt = $null
-        }
+        $flag = & $newFlag (($key.Values['LoadAppInit_DLLs'] -as [int]) -eq 1)
         # Windows splits this list on spaces or commas (installers use short 8.3 names).
         foreach ($dll in ([string](& $textOf $key.Values 'AppInit_DLLs' $where.Source) -split '[,\s]+')) {
             if ($dll.Length -eq 0) {
@@ -289,20 +290,20 @@ function Get-BkStartup {
     # state Task Manager shows and sets. Other subkeys have no State.
     $packagedRoot = 'HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData'
     $packagedEnabled = @{ 0 = $false; 1 = $false; 2 = $true; 3 = $false; 4 = $true }    # Disabled, DisabledByUser, Enabled, DisabledByPolicy, EnabledByPolicy
-    $noCommand = [pscustomobject]@{ PSTypeName = 'BloatKiller.CommandLine'; ExecutablePath = $null; Arguments = $null; IsQuoted = $null }
+    $packagedWhere = @{ Location = 'PackagedApp'; Scope = 'User'; Is32Bit = $false; Source = $null; StartupApprovedPath = $null }
     $rootKey = Read-BkRegistryKey -Path $packagedRoot
-    $families = @()
+    $packageFamilies = @()
     if ($null -ne $rootKey) {
-        $families = @($rootKey.SubKeyNames | Sort-Object)
+        $packageFamilies = @($rootKey.SubKeyNames | Sort-Object)
     }
-    foreach ($family in $families) {
-        $familyKey = Read-BkRegistryKey -Path "$packagedRoot\$family"
+    foreach ($packageFamily in $packageFamilies) {
+        $familyKey = Read-BkRegistryKey -Path "$packagedRoot\$packageFamily"
         if ($null -eq $familyKey) {
             continue
         }
-        $packageName = $family -replace '_[^_]+$', ''    # Name_PublisherId -> Name
+        $packageName = $packageFamily -replace '_[^_]+$', ''    # Name_PublisherId -> Name
         foreach ($taskId in @($familyKey.SubKeyNames | Sort-Object)) {
-            $source = "$packagedRoot\$family\$taskId"
+            $source = "$packagedRoot\$packageFamily\$taskId"
             $taskKey = Read-BkRegistryKey -Path $source
             if ($null -eq $taskKey -or -not $taskKey.Values.ContainsKey('State')) {
                 continue
@@ -316,9 +317,12 @@ function Get-BkStartup {
             } else {
                 Write-Verbose "Unknown startup state '$state' at '$source'; enabled state unknown."
             }
-            $where = @{ Location = 'PackagedApp'; Scope = 'User'; Is32Bit = $false; Source = $source; StartupApprovedPath = $null }
-            $flag = [pscustomobject]@{ PSTypeName = 'BloatKiller.StartupFlag'; IsEnabled = $isEnabled; DisabledAt = $null }
-            & $newItem $where $packageName $null $noCommand $flag
+            $where = $packagedWhere.Clone()
+            $where.Source = $source
+            # No command line ($newItem's [string] parameter would turn $null into '').
+            $item = & $newItem $where $packageName $null (& $asPath $null) (& $newFlag $isEnabled)
+            $item.Command = $null
+            $item
         }
     }
 }

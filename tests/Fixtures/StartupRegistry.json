@@ -72,7 +72,7 @@
   },
   "HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows NT\\CurrentVersion\\Windows": {
     "Values": { "AppInit_DLLs": "C:\\Fake\\wow32.dll", "LoadAppInit_DLLs": 1 }
-    },
+  },
   "HKCU:\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppModel\\SystemAppData": {
     "SubKeyNames": ["Contoso.FakeChat_8fakepub01", "Contoso.FakeNotes_8fakepub01", "Fabrikam.FakeSync_9fakepub02", "Contoso.FakeLocked_8fakepub01", "Contoso.NoStartup_8fakepub01", "MalformedFamily"]
   },

@@ -1,6 +1,6 @@
 # PR 008: Store-app (packaged) startup entries
 
-**Status:** 🟢 Plan self-reviewed (§11), being implemented
+**Status:** ✅ Implemented and self-reviewed (§11 plan, §12 PR); merged into `epic/01-collectors`. You test it with the Epic 01 re-test
 **Branch:** `pr/008-packaged-startup`, merging into `epic/01-collectors`
 **Phase:** 1, fix for Epic 01 test step 3
 **Goal:** Your Step 3 found apps in Task Manager's Startup list that the scan missed. All of them were in the list your check printed: apps installed from the Microsoft Store or as MSIX packages, which declare their own startup entry and have no Run key or shortcut. This PR adds them to the startup collector, with Task Manager's On/Off state. PR 009 then fills in each one's program path and display name.
@@ -27,8 +27,8 @@
 | `Is32Bit` | `$false` |
 | `Source` | the entry's key path (above). It holds the family name and `TaskId`, and is where Phase 4 will write the state |
 | `Command`, `ExecutablePath`, `Arguments` | `$null` in this PR; PR 009 fills `ExecutablePath` from the manifest |
-| `IsQuoted` | `$false` |
-| `IsEnabled` | `$true` for 2 and 4, `$false` for 0, 1 and 3, `$null` (unknown, with a verbose message) for anything else |
+| `IsQuoted` | `$null`: quoting doesn't apply, there is no command line (changed in PR review, §12) |
+| `IsEnabled` | `$true` for 2 and 4, `$false` for 0, 1 and 3, `$null` (unknown, with a verbose message) for anything else: text, another type, or a number outside 0–4 |
 | `DisabledAt` | `$null` (Windows keeps no timestamp here) |
 | `StartupApprovedPath` | `$null` (the state lives in `Source`, not in a StartupApproved key) |
 
@@ -40,7 +40,7 @@
 |---|---|
 | `SystemAppData` missing | no packaged entries, no message |
 | A package or entry key unreadable | skipped, named in `-Verbose` (through `Read-BkRegistryKey`) |
-| `State` not a number, or outside 0–4 | entry listed, `IsEnabled = $null`, verbose message |
+| `State` not a DWORD (Int32; Int64 accepted for test data), or outside 0–4 | entry listed, `IsEnabled = $null`, verbose message |
 
 ## 4. Files
 | File | Change |
@@ -59,7 +59,7 @@
 | Area | Checks |
 |---|---|
 | Discovery | One entry per subkey with a `State`; subkeys without one are skipped; `Name` is the package name |
-| State | 0, 1, 3 → `$false`; 2, 4 → `$true`; 7 and text → `$null` plus verbose |
+| State | 0, 1, 3 → `$false`; 2, 4 → `$true`; 7, a value too large for a DWORD, and text → `$null` plus verbose |
 | Fields | `Location`, `Scope`, `Source` = the entry's key, other fields as §2 |
 | Failures | Unreadable package key → others still listed, verbose; missing root → none |
 | Existing | Other startup tests unchanged, except the total count and the "reads exactly these keys" list, which grow by the new entries |
@@ -107,7 +107,7 @@ No new module or public surface, so no second shape is needed. A new section in 
 ### 2. Code quality
 | Severity | Finding | Change to plan |
 |---|---|---|
-| Medium | `State` read as a number: JSON fixtures give Int64 in PowerShell 7 and Int32 in 5.1; the real registry gives Int32 | Accept any number type; text (even `"2"`) is unknown, because a real `State` is always a DWORD |
+| Medium | `State` read as a number: JSON fixtures give Int64 in PowerShell 7 and Int32 in 5.1; the real registry gives Int32 | Accept Int32 and Int64 (narrowed from "any number type" in PR review, §12); text (even `"2"`) is unknown, because a real `State` is always a DWORD |
 | Low | A family name without `_` (malformed) | `Name` = the whole key name |
 | Low | An entry key (not just a package key) unreadable | Skipped with a verbose message, like a package; tested |
 
@@ -121,3 +121,38 @@ Reads: 1 root key + one per package key + one per subkey. The number of packages
 1. Fixture entries and failing tests
 2. Collector section 6, help
 3. 0.7.0, CHANGELOG, gates, mutation, then PR review
+---
+
+## 12. PR review (self-review, per docs/WORKFLOW.md)
+
+**Gates:** tests pass on Windows PowerShell 5.1 and PowerShell 7.7.1; lint clean. Nothing was run against your machine.
+
+**Mutation check** (all caught): state map off by one; enabled-by-policy read as off; `State` filter removed; name not trimmed; text state accepted; unknown state not logged; scope `Machine`; `Command` left as empty text; and the original `[int]` cast restored (the crash below).
+
+### Code review (built-in `code-review`, high)
+| Finding | Outcome |
+|---|---|
+| **Important:** a `State` too large for a DWORD made the `[int]` cast throw, writing an error instead of "unknown"; with `-ErrorAction Stop` the whole startup scan would fail | **Fixed:** only Int32/Int64 from 0 to 4 count; anything else is unknown. Test with `4294967296` |
+| **Important:** leftover keys of an uninstalled app could be listed (possibly as enabled) | **Moved to PR 009**, which looks up each family's installed package anyway and drops families with none |
+| **Important:** a task never switched on or off might have no `State` key yet, so it would be missed (Task Manager lists every task in a manifest) | **Known gap, checked at the re-test.** Your Step 3 check found every missing app under these keys, which suggests the keys exist on your machine, but that can't be proven from here. If the re-test shows an app Task Manager lists and the scan doesn't, the fix is to also read manifest-declared tasks with their default (follow-up to PR 009) |
+| `IsQuoted = $false` would make every Store app look like an unquoted path with spaces once PR 009 adds paths | **Fixed:** `$null`, like other entries with no command line |
+| Test `Should -BeFalse` also passes for `$null` | **Fixed:** exact checks |
+| Inner test helper hid the file-level `Get-Entry` | **Fixed:** renamed `Get-PackagedEntry` |
+| Help said every non-text value is skipped | **Fixed:** that rule is for commands; the packaged `State` rule is stated |
+
+### Standards review (sub-agent)
+No hard violations. Taken, following your "merge repeated code" preference:
+- a hand-built empty command object, now the existing `$asPath` helper
+- three hand-built enabled/disabled flags, now one `$newFlag` helper
+- a location table rebuilt for every entry, now one template copied per entry, as IFEO does
+- clearer names: `$packageFamily`, test `$PackagedRoot`, `Case` in the state table, a descriptive test name
+- fixture indentation and trailing newline
+
+Left as they are: a shared "list subkeys and read each" helper (about 4 lines per use, and IFEO and packaged differ in depth); replacing the 0–4 range check with the table lookup (the range check is what stops the overflow); a shared locked-paths list in the tests.
+
+### Spec review (sub-agent)
+| Finding | Outcome |
+|---|---|
+| `Command` came out as `''`, not `$null`: `$newItem`'s `[string]` parameter converts `$null`, and `Should -BeNullOrEmpty` hid it | **Fixed:** set to `$null` after building; the test checks `$null` exactly; a mutation proves it |
+| Help said "a number from 0 to 4"; the code accepts only Int32/Int64 | **Fixed:** "a DWORD from 0 to 4" |
+| Doc §2, §3, §6, §11 and status lagged the code-review fixes | **Fixed** above |

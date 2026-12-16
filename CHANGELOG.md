@@ -6,7 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [0.7.0] - Unreleased
 
 ### Added
-- Startup collector: packaged (Store/MSIX) apps that declare their own startup task, Location `PackagedApp`, read per user from `SystemAppData\<PackageFamilyName>\<TaskId>` (`State`). `IsEnabled` follows Task Manager (enabled, or enabled by policy); `Name` is the package name until PR 009 adds the display name and program path. Found missing in Epic 01 test step 3 (PR 008).
+- Startup collector: packaged (Store/MSIX) apps that declare their own startup task, Location `PackagedApp`, read per user from `SystemAppData\<PackageFamilyName>\<TaskId>` (`State`). `IsEnabled` follows Task Manager (enabled, or enabled by policy; `$null` with a verbose message for an unknown state); `Name` is the package name until PR 009 adds the display name and program path. Found missing in Epic 01 test step 3 (PR 008).
 
 ## [0.6.1] - Unreleased
 
