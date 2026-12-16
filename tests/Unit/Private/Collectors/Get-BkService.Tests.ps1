@@ -14,23 +14,8 @@ BeforeAll {
     $fixtures = Join-Path -Path $PSScriptRoot -ChildPath '..\..\..\Fixtures'
     $script:Services = @(Get-Content -Path (Join-Path $fixtures 'Win32_Service.json') -Raw | ConvertFrom-Json | ForEach-Object { $_ })
 
-    # Registry fixture -> hashtable of path -> key object shaped like Get-BkRegistryKey output.
-    $script:RegistryByPath = @{}
-    $registryJson = Get-Content -Path (Join-Path $fixtures 'ServiceRegistry.json') -Raw | ConvertFrom-Json
-    foreach ($entry in $registryJson.PSObject.Properties) {
-        if ($entry.Name -eq '_note') {
-            continue
-        }
-        $values = @{}
-        foreach ($value in $entry.Value.Values.PSObject.Properties) {
-            $values[$value.Name] = $value.Value
-        }
-        $script:RegistryByPath[$entry.Name] = [pscustomobject]@{
-            Path        = $entry.Name
-            Values      = $values
-            SubKeyNames = @($entry.Value.SubKeyNames)
-        }
-    }
+    . (Join-Path -Path $PSScriptRoot -ChildPath '..\..\..\Shared\ConvertFrom-BkRegistryFixture.ps1')
+    $script:RegistryByPath = ConvertFrom-BkRegistryFixture -Path (Join-Path $fixtures 'ServiceRegistry.json')
 
     function Invoke-Collector {
         InModuleScope BloatKiller { Get-BkService }

@@ -3,6 +3,14 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - Unreleased
+
+### Added
+- `Get-BkStartup` (private collector): read-only list of startup entries in Run, RunOnce and policy Run keys (64- and 32-bit), both Startup folders (shortcuts resolved), Winlogon Shell/Userinit, IFEO debuggers and AppInit DLLs, with the Task Manager enabled flag and the key that holds it (PR 004).
+- `Get-BkFolderFile` and `Get-BkShortcut` adapters (private, read-only).
+- `ConvertFrom-BkStartupApprovedValue` helper (private, no system access): decodes the StartupApproved enabled flag and the time an entry was disabled.
+- Shared test helper `tests/Shared/ConvertFrom-BkRegistryFixture.ps1`, now used by the service and startup collector tests.
+
 ## [0.3.0] - Unreleased
 
 ### Added
