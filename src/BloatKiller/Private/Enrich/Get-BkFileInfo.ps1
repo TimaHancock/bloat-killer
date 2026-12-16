@@ -1,0 +1,120 @@
+function Get-BkFileInfo {
+    <#
+    .SYNOPSIS
+        Describes a program file: what it is (version resource) and whether its signature can be trusted (read-only).
+
+    .DESCRIPTION
+        The Identity and Trust sections of the context card (PLAN.md section 4.1).
+        Finds the file with Resolve-BkExecutablePath (a bare name such as
+        powershell.exe is searched for), then reads it through three adapters:
+        Get-BkFileItem (size, dates, version resource), Get-BkFileSignature and
+        Get-BkFileHash (SHA-256, kept on this computer).
+
+        Never throws for a file problem. Each part that fails is left $null
+        with a Write-Verbose message naming the part and the reason; the other
+        parts are still filled:
+          - not found: Path $null (bare name) or Exists $false; nothing read
+          - size and version unreadable: Exists $null (unknown)
+          - signature or hash unreadable (for example a locked file): those
+            fields $null
+        Empty version text becomes $null. Signer, Issuer and TimeStamper are
+        the certificates' names as Windows reads them; SignerSubject is the
+        signer's full subject.
+
+    .PARAMETER Path
+        A program path as a collector reports it (full, or a bare name).
+
+    .OUTPUTS
+        BloatKiller.FileInfo
+
+    .EXAMPLE
+        Get-BkFileInfo -Path 'powershell.exe' | Format-List Path, Company, SignatureStatus, Signer
+    #>
+    [CmdletBinding()]
+    [OutputType('BloatKiller.FileInfo')]
+    param(
+        [Parameter(Mandatory = $true, Position = 0)]
+        [AllowEmptyString()]
+        [string] $Path
+    )
+
+
+    $info = [ordered]@{
+        PSTypeName       = 'BloatKiller.FileInfo'
+        RequestedPath    = $Path
+        Path             = Resolve-BkExecutablePath -Path $Path
+        Exists           = $false
+        FileName         = $null
+        Description      = $null
+        Product          = $null
+        Company          = $null
+        Version          = $null
+        ProductVersion   = $null
+        OriginalFilename = $null
+        SizeKB           = $null
+        CreatedAt        = $null
+        ModifiedAt       = $null
+        SignatureStatus  = $null
+        SignatureType    = $null
+        IsOSBinary       = $null
+        Signer           = $null
+        SignerSubject    = $null
+        Issuer           = $null
+        TimeStamper      = $null
+        Sha256           = $null
+    }
+    if ($null -eq $info.Path) {
+        Write-Verbose "Could not find program '$Path'."
+        return [pscustomobject]$info
+    }
+    # A split, not [IO.Path]::GetFileName, which throws on 5.1 for characters
+    # such as '"' that a damaged entry can contain.
+    $info.FileName = ($info.Path -split '\\')[-1]
+
+    $item = $null
+    $readFailed = $false
+    try {
+        $item = Get-BkFileItem -Path $info.Path
+    } catch {
+        $readFailed = $true
+        Write-Verbose "Could not read the details of '$($info.Path)': $($_.Exception.Message)"
+    }
+    if ($readFailed) {
+        $info.Exists = $null    # unknown; signature and hash are still tried
+    } elseif ($null -ne $item) {
+        $info.Exists = $true
+        $info.Description = ConvertTo-BkTextOrNull $item.FileDescription
+        $info.Product = ConvertTo-BkTextOrNull $item.ProductName
+        $info.Company = ConvertTo-BkTextOrNull $item.CompanyName
+        $info.Version = ConvertTo-BkTextOrNull $item.FileVersion
+        $info.ProductVersion = ConvertTo-BkTextOrNull $item.ProductVersion
+        $info.OriginalFilename = ConvertTo-BkTextOrNull $item.OriginalFilename
+        $info.SizeKB = [math]::Round([double]$item.Length / 1KB, 1)
+        $info.CreatedAt = $item.CreationTime
+        $info.ModifiedAt = $item.LastWriteTime
+    } else {
+        Write-Verbose "No file at '$($info.Path)'."
+        return [pscustomobject]$info
+    }
+
+    try {
+        $signature = Get-BkFileSignature -Path $info.Path
+        $info.SignatureStatus = $signature.Status
+        $info.SignatureType = $signature.SignatureType
+        $info.IsOSBinary = $signature.IsOSBinary
+        $info.Signer = ConvertTo-BkTextOrNull $signature.SignerName
+        $info.SignerSubject = ConvertTo-BkTextOrNull $signature.SignerSubject
+        $info.Issuer = ConvertTo-BkTextOrNull $signature.IssuerName
+        $info.TimeStamper = ConvertTo-BkTextOrNull $signature.TimeStamperName
+    } catch {
+        Write-Verbose "Could not check the signature of '$($info.Path)': $($_.Exception.Message)"
+    }
+
+    try {
+        $info.Sha256 = Get-BkFileHash -Path $info.Path
+    } catch {
+        Write-Verbose "Could not hash '$($info.Path)': $($_.Exception.Message)"
+    }
+
+    [pscustomobject]$info
+}

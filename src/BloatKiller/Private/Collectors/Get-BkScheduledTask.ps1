@@ -95,15 +95,6 @@ function Get-BkScheduledTask {
         $null
     }
 
-    # Text with surrounding spaces removed, or $null when empty.
-    $textOrNull = {
-        param([string] $Text)
-        $Text = $Text.Trim()
-        if ($Text.Length -eq 0) {
-            return $null
-        }
-        $Text
-    }
 
     # An Exec action's program. Per-user variables are expanded only when the
     # task runs as the current user: "DOMAIN\name" must match both parts,
@@ -168,10 +159,10 @@ function Get-BkScheduledTask {
         [pscustomobject]@{
             PSTypeName       = 'BloatKiller.TaskAction'
             Type             = $Fields['Type']
-            Command          = & $textOrNull $Fields['Command']
+            Command          = ConvertTo-BkTextOrNull $Fields['Command']
             ExecutablePath   = $Fields['ExecutablePath']
-            Arguments        = & $textOrNull $Fields['Arguments']
-            WorkingDirectory = & $textOrNull $Fields['WorkingDirectory']
+            Arguments        = ConvertTo-BkTextOrNull $Fields['Arguments']
+            WorkingDirectory = ConvertTo-BkTextOrNull $Fields['WorkingDirectory']
             ClassId          = $Fields['ClassId']
         }
     }
@@ -215,7 +206,7 @@ function Get-BkScheduledTask {
                 $class = & $classOf $action
                 if ($class -eq 'MSFT_TaskExecAction') {
                     # Execute holds only the program; the arguments are separate.
-                    $arguments = & $textOrNull $action.Arguments
+                    $arguments = ConvertTo-BkTextOrNull $action.Arguments
                     & $newAction @{
                         Type             = 'Exec'
                         Command          = '{0} {1}' -f $action.Execute, $arguments
