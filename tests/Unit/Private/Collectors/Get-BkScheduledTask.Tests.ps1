@@ -262,12 +262,9 @@ Describe 'Get-BkScheduledTask' {
             (Get-ByFullName '\Microsoft\Windows\FakeMaintenance\FakeComTask').Actions[0].ExecutablePath | Should -BeNullOrEmpty
         }
 
-        It 'logs each of the two keys once per class ID' {
+        It 'logs once per class ID' {
             Should -Invoke Write-Verbose -ModuleName BloatKiller -Scope Context -Times 3 -Exactly -ParameterFilter {
-                $Message -like '*CLSID*InprocServer32*Access is denied*'
-            }
-            Should -Invoke Write-Verbose -ModuleName BloatKiller -Scope Context -Times 3 -Exactly -ParameterFilter {
-                $Message -like '*CLSID*LocalServer32*Access is denied*'
+                $Message -like '*CLSID*Access is denied*'
             }
         }
     }
@@ -283,8 +280,8 @@ Describe 'Get-BkScheduledTask' {
             $script:Result = @(Invoke-Collector)
         }
 
-        It 'falls through to the out-of-process server' {
-            (Get-ByFullName '\Microsoft\Windows\FakeMaintenance\FakeComTask').Actions[0].ExecutablePath | Should -Be 'C:\Program Files\FakeVendor\FakeHost.exe'
+        It 'leaves the handler unknown rather than report the .exe, which may not be what runs' {
+            (Get-ByFullName '\Microsoft\Windows\FakeMaintenance\FakeComTask').Actions[0].ExecutablePath | Should -BeNullOrEmpty
         }
     }
 

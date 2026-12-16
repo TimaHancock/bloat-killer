@@ -49,6 +49,22 @@ Describe 'Get-BkService' {
         Remove-Item -Path Env:\BK_TEST_ROOT -ErrorAction SilentlyContinue
     }
 
+    Context 'shared service whose main key is unreadable' {
+        BeforeAll {
+            Mock -CommandName Get-BkRegistryKey -ModuleName BloatKiller -MockWith {
+                if ($Path -like '*\FakeSharedSvc') {
+                    throw [System.UnauthorizedAccessException]::new('Access is denied.')
+                }
+                $script:RegistryByPath[$Path]
+            }
+            $script:Result = @(Invoke-Collector)
+        }
+
+        It 'still reads its Parameters key for the ServiceDll' {
+            (Get-ByName 'FakeSharedSvc').ServiceDll | Should -Be 'C:\FakeRoot\System32\fakeshared.dll'
+        }
+    }
+
     Context 'full snapshot' {
         BeforeAll {
             $script:Result = @(Invoke-Collector)

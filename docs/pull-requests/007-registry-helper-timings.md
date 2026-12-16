@@ -31,13 +31,13 @@ Read-BkRegistryKey -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\Spooler'
 |---|---|
 | [Get-BkService.ps1](../../src/BloatKiller/Private/Collectors/Get-BkService.ps1), service key and `Parameters` key | own `try`/`catch`, message names the service |
 | [Get-BkStartup.ps1](../../src/BloatKiller/Private/Collectors/Get-BkStartup.ps1), `$readKey` (Run, Winlogon, IFEO, AppInit keys) | local scriptblock helper; it is removed |
-| [Get-BkScheduledTask.ps1](../../src/BloatKiller/Private/Collectors/Get-BkScheduledTask.ps1), COM handler lookup | own `try`/`catch` |
+| ~~[Get-BkScheduledTask.ps1](../../src/BloatKiller/Private/Collectors/Get-BkScheduledTask.ps1), COM handler lookup~~ | own `try`/`catch`. **Kept, after PR review (§12)** |
 
 **Kept as it is, on purpose:** the startup collector's `$readFlags`. When that key can't be read, entries must show "unknown", not "enabled", so it has to tell a missing key from an unreadable one. The helper's rule is to skip and log. This one has a different rule (PR 004 §12, "judgement calls").
 
 **Two small behaviour changes, both on failure paths only:**
 - **Service:** if the main key can't be read, the `Parameters` key is still tried. Today the shared `try` skips it. The message now names the key path (which contains the service name) instead of "for service 'X'".
-- **COM handler lookup:** if `InprocServer32` can't be read, `LocalServer32` is still tried. Today the lookup stops there. Trying the other key can only find more.
+- ~~**COM handler lookup:** if `InprocServer32` can't be read, `LocalServer32` is still tried.~~ **Reversed in PR review (§12):** it could report the wrong program, so the lookup still stops.
 
 ## 2. Per-category timings
 

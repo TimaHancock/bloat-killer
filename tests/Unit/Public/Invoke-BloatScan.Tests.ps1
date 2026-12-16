@@ -244,6 +244,12 @@ Describe 'Invoke-BloatScan' {
             }
         }
 
+        It 'does not blame a collected category for a failure in its own log line' {
+            Mock -CommandName Write-Verbose -ModuleName BloatKiller -MockWith { throw 'Verbose output is set to Stop.' } -ParameterFilter { $Message -like 'Service:*' }
+            { Invoke-BloatScan -Category Service } | Should -Throw '*Verbose output is set to Stop*'
+            Should -Invoke Write-Warning -ModuleName BloatKiller -Times 0 -Exactly -ParameterFilter { $Message -like 'The Service scan failed*' }
+        }
+
         It 'logs a failed category with the seconds it took to fail' {
             Should -Invoke Write-Verbose -ModuleName BloatKiller -Times 1 -Exactly -ParameterFilter {
                 $Message -match '^ScheduledTask failed after \d+[.,]\d s$'

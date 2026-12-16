@@ -89,17 +89,25 @@ function Invoke-BloatScan {
             Write-Progress -Activity 'BloatKiller scan' -Status "Collecting: $name" -PercentComplete ($step * 100 / $requested.Count)
             $step++
             # Per-category time, so -Verbose shows which collector is slow.
+            # Only the collector runs inside the try, so a failure is never
+            # blamed on the logging that follows it.
             $watch = [Diagnostics.Stopwatch]::StartNew()
+            $failure = $null
             try {
                 $found[$name] = @(& $collectors[$name])
-                Write-Verbose ('{0}: {1} items in {2:N1} s' -f $name, $found[$name].Count, $watch.Elapsed.TotalSeconds)
             } catch {
-                Write-Verbose ('{0} failed after {1:N1} s' -f $name, $watch.Elapsed.TotalSeconds)
-                Write-Warning "The $name scan failed and is left out of this result: $($_.Exception.Message)"
+                $failure = $_.Exception.Message
+            }
+            $seconds = $watch.Elapsed.TotalSeconds
+            if ($null -eq $failure) {
+                Write-Verbose ('{0}: {1} items in {2:N1} s' -f $name, $found[$name].Count, $seconds)
+            } else {
+                Write-Verbose ('{0} failed after {1:N1} s' -f $name, $seconds)
+                Write-Warning "The $name scan failed and is left out of this result: $failure"
                 $errors.Add([pscustomobject]@{
                         PSTypeName = 'BloatKiller.ScanError'
                         Category   = $name
-                        Message    = $_.Exception.Message
+                        Message    = $failure
                     })
             }
         }

@@ -35,6 +35,5 @@ function Read-BkRegistryKey {
         Get-BkRegistryKey -Path $Path
     } catch {
         Write-Verbose "Could not read registry key '$Path': $($_.Exception.Message)"
-        $null
     }
 }
