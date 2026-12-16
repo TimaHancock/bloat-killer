@@ -1,5 +1,5 @@
 {
-  "_note": "Made-up startup registry data for Get-BkStartup tests, keyed by the exact path the collector reads. StartupApproved values are byte arrays: first byte even = enabled, odd = disabled; bytes 4-11 of [3,0,0,0,0,28,170,249,93,169,220,1] are the FILETIME for 2026-03-01 09:30 UTC. HKCU Policies Run, the Contoso.FakeLocked package key and the SyncLocked entry key are locked (the test mock throws). Missing paths stand for keys that don't exist.",
+  "_note": "Made-up startup registry data for Get-BkStartup tests, keyed by the exact path the collector reads. StartupApproved values are byte arrays: first byte even = enabled, odd = disabled; bytes 4-11 of [3,0,0,0,0,28,170,249,93,169,220,1] are the FILETIME for 2026-03-01 09:30 UTC. HKCU Policies Run, the Contoso.FakeLocked package key and the SyncLocked entry key are locked (the test mock throws). Contoso.Uninstalled has a startup key but no installed package (the Get-BkPackage fake returns nothing). Missing paths stand for keys that don't exist.",
 
   "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run": {
     "Values": { "FakeUpdater": "C:\\Program Files\\Fake Vendor\\updater.exe /silent" }
@@ -74,7 +74,7 @@
     "Values": { "AppInit_DLLs": "C:\\Fake\\wow32.dll", "LoadAppInit_DLLs": 1 }
   },
   "HKCU:\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppModel\\SystemAppData": {
-    "SubKeyNames": ["Contoso.FakeChat_8fakepub01", "Contoso.FakeNotes_8fakepub01", "Fabrikam.FakeSync_9fakepub02", "Contoso.FakeLocked_8fakepub01", "Contoso.NoStartup_8fakepub01", "MalformedFamily"]
+    "SubKeyNames": ["Contoso.FakeChat_8fakepub01", "Contoso.FakeNotes_8fakepub01", "Fabrikam.FakeSync_9fakepub02", "Contoso.FakeLocked_8fakepub01", "Contoso.NoStartup_8fakepub01", "Contoso.Uninstalled_8fakepub01", "MalformedFamily"]
   },
   "HKCU:\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppModel\\SystemAppData\\Contoso.FakeChat_8fakepub01": {
     "SubKeyNames": ["FakeChatStartup", "Schemas"]
@@ -105,6 +105,12 @@
   },
   "HKCU:\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppModel\\SystemAppData\\Contoso.NoStartup_8fakepub01\\PersistedStorageItemTable": {
     "Values": { }
+  },
+  "HKCU:\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppModel\\SystemAppData\\Contoso.Uninstalled_8fakepub01": {
+    "SubKeyNames": ["UninstalledStartup"]
+  },
+  "HKCU:\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppModel\\SystemAppData\\Contoso.Uninstalled_8fakepub01\\UninstalledStartup": {
+    "Values": { "State": 2 }
   },
   "HKCU:\\Software\\Classes\\Local Settings\\Software\\Microsoft\\Windows\\CurrentVersion\\AppModel\\SystemAppData\\MalformedFamily": {
     "SubKeyNames": ["Task"]

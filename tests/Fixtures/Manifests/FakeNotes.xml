@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made-up package manifest for tests: desktop-namespace startup task, resource names, executable path with forward slashes. -->
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+         xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+         IgnorableNamespaces="desktop">
+  <Identity Name="Contoso.FakeNotes" Publisher="CN=Contoso Fake" Version="4.5.0.0" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>ms-resource:AppName</DisplayName>
+  </Properties>
+  <Applications>
+    <Application Id="Notes" Executable="app/FakeNotes.exe" EntryPoint="Windows.FullTrustApplication">
+      <Extensions>
+        <desktop:Extension Category="windows.startupTask">
+          <desktop:StartupTask TaskId="NotesStartup" Enabled="true" DisplayName="ms-resource:/Strings/StartupName" />
+        </desktop:Extension>
+        <desktop:Extension Category="windows.startupTask">
+          <desktop:StartupTask TaskId="NotesSync" Enabled="true" DisplayName="ms-resource:Strings/SyncName" />
+        </desktop:Extension>
+        <desktop:Extension Category="windows.startupTask">
+          <desktop:StartupTask TaskId="NotesTriple" Enabled="true" DisplayName="ms-resource:///Strings/Triple" />
+        </desktop:Extension>
+        <desktop:Extension Category="windows.startupTask">
+          <desktop:StartupTask TaskId="NotesFull" Enabled="true" DisplayName="ms-resource://Contoso.FakeNotesRes/Strings/Full" />
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+</Package>
