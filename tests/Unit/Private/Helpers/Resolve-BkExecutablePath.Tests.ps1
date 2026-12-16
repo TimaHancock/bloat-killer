@@ -69,6 +69,15 @@ Describe 'Resolve-BkExecutablePath' {
         Invoke-Resolve $Value | Should -BeNullOrEmpty
     }
 
+    It 'returns nothing, checking no folder, for a name a file cannot have: <Value>' -ForEach @(
+        @{ Value = '"fake.exe" /bg' }
+        @{ Value = 'C:fake.exe' }
+        @{ Value = 'fake?.exe' }
+    ) {
+        Invoke-Resolve $Value | Should -BeNullOrEmpty
+        Should -Invoke Get-BkFileItem -ModuleName BloatKiller -Times 0 -Exactly
+    }
+
     It 'does not search for a relative path with a folder, even where one would match' {
         $script:Files['C:\FakeTools\bin\fake.exe'] = $true
         Invoke-Resolve 'bin\fake.exe' | Should -BeNullOrEmpty
@@ -109,6 +118,12 @@ Describe 'Resolve-BkExecutablePath' {
         Invoke-Resolve 'fakeapp.exe' | Should -BeExactly 'C:\Program Files\FakeMachine\fakeapp.exe'
         $script:AppPaths['HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\fakeapp.exe'] = '"%BK_TEST_TOOLS%\fakeapp.exe"'
         Invoke-Resolve 'fakeapp.exe' | Should -BeExactly 'C:\FakeTools\fakeapp.exe'
+    }
+
+    It 'skips an App Paths value that is not a full path' {
+        $script:AppPaths['HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\fakeapp.exe'] = 'fakeapp.exe'
+        $script:AppPaths['HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\fakeapp.exe'] = 'C:/Program Files/FakeMachine/fakeapp.exe'
+        Invoke-Resolve 'fakeapp.exe' | Should -BeExactly 'C:\Program Files\FakeMachine\fakeapp.exe'
     }
 
     It 'prefers a folder over App Paths' {

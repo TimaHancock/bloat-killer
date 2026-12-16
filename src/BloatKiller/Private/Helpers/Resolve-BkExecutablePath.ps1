@@ -17,11 +17,13 @@ function Resolve-BkExecutablePath {
           - A relative path with a folder (bin\x.exe) can't be placed: $null.
           - A bare name found nowhere: $null.
 
-        '/' is read as '\'. A relative PATH entry (., bin) is skipped: it would
-        depend on the current folder. A candidate that is there but can't be
-        read is taken as the program (with a Write-Verbose message), not
-        skipped for a later copy. Reads the system only through
-        Get-BkFileItem and Read-BkRegistryKey.
+        '/' is read as '\'. A bare name with characters a file name can't have
+        returns $null. A relative PATH entry (., bin) or App Paths value is
+        skipped: it would depend on the current folder. A candidate that is
+        there but can't be read is taken as the program (with a Write-Verbose
+        message), not skipped for a later copy. Files and registry are read
+        through Get-BkFileItem and Read-BkRegistryKey; SystemRoot and PATH
+        come from this process's environment, as in ConvertTo-BkExpandedPath.
 
     .PARAMETER Path
         The program as a collector reports it.
@@ -43,18 +45,27 @@ function Resolve-BkExecutablePath {
         [string] $Path
     )
 
-    # A full path: C:\... or \\server\... ('/' works as '\' for Windows).
-    $isFull = { param([string] $Text) $Text -match '^[A-Za-z]:\\' -or $Text.StartsWith('\\') }
+    # Cleaned-up text with '/' read as '\' (Windows accepts both), or $null.
+    $normalise = {
+        param([AllowNull()][string] $Text)
+        $clean = ConvertTo-BkExpandedPath -Path $Text
+        if ($null -ne $clean) {
+            $clean.Replace('/', '\')
+        }
+    }
+    # A full path: C:\... or \\server\...
+    $isFull = { param([AllowNull()][string] $Text) $Text -match '^[A-Za-z]:\\' -or "$Text".StartsWith('\\') }
 
-    $text = ConvertTo-BkExpandedPath -Path $Path
+    $text = & $normalise $Path
     if ($null -eq $text) {
         return $null
     }
-    $text = $text.Replace('/', '\')
     if (& $isFull $text) {
         return $text
     }
-    if ($text.Contains('\')) {
+    # A relative path with a folder can't be placed; a name with characters a
+    # file name can't have (a damaged entry, "C:x.exe") is no program.
+    if ($text.IndexOfAny([System.IO.Path]::GetInvalidFileNameChars()) -ge 0) {
         return $null
     }
     $name = $text
@@ -64,10 +75,10 @@ function Resolve-BkExecutablePath {
 
     $folders = New-Object -TypeName 'System.Collections.Generic.List[string]'
     foreach ($folder in @("$env:SystemRoot\System32", "$env:SystemRoot\System", $env:SystemRoot) + @("$env:Path" -split ';')) {
-        $clean = ConvertTo-BkExpandedPath -Path $folder
+        $clean = & $normalise $folder
         # A relative PATH entry (., bin) depends on the current folder: skipped.
-        if ($null -ne $clean -and (& $isFull $clean.Replace('/', '\'))) {
-            $clean = $clean.Replace('/', '\').TrimEnd('\')
+        if (& $isFull $clean) {
+            $clean = $clean.TrimEnd('\')
             if (-not ($folders -contains $clean)) {
                 $folders.Add($clean)
             }
@@ -90,8 +101,8 @@ function Resolve-BkExecutablePath {
     foreach ($hive in 'HKCU', 'HKLM') {
         $key = Read-BkRegistryKey -Path "${hive}:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\$name"
         if ($null -ne $key) {
-            $registered = ConvertTo-BkExpandedPath -Path ([string]$key.Values[''])
-            if ($null -ne $registered) {
+            $registered = & $normalise ([string]$key.Values[''])
+            if (& $isFull $registered) {
                 return $registered
             }
         }

@@ -38,15 +38,6 @@ function Get-BkFileInfo {
         [string] $Path
     )
 
-    # Empty or whitespace text becomes $null.
-    $textOrNull = {
-        param([AllowNull()][string] $Text)
-        if ([string]::IsNullOrWhiteSpace($Text)) {
-            return $null
-        }
-        $Text.Trim()
-    }
-
 
     $info = [ordered]@{
         PSTypeName       = 'BloatKiller.FileInfo'
@@ -80,25 +71,28 @@ function Get-BkFileInfo {
     # such as '"' that a damaged entry can contain.
     $info.FileName = ($info.Path -split '\\')[-1]
 
+    $item = $null
+    $readFailed = $false
     try {
         $item = Get-BkFileItem -Path $info.Path
     } catch {
-        $item = $null
-        $info.Exists = $null
+        $readFailed = $true
         Write-Verbose "Could not read the details of '$($info.Path)': $($_.Exception.Message)"
     }
-    if ($null -ne $item) {
+    if ($readFailed) {
+        $info.Exists = $null    # unknown; signature and hash are still tried
+    } elseif ($null -ne $item) {
         $info.Exists = $true
-        $info.Description = & $textOrNull $item.FileDescription
-        $info.Product = & $textOrNull $item.ProductName
-        $info.Company = & $textOrNull $item.CompanyName
-        $info.Version = & $textOrNull $item.FileVersion
-        $info.ProductVersion = & $textOrNull $item.ProductVersion
-        $info.OriginalFilename = & $textOrNull $item.OriginalFilename
+        $info.Description = ConvertTo-BkTextOrNull $item.FileDescription
+        $info.Product = ConvertTo-BkTextOrNull $item.ProductName
+        $info.Company = ConvertTo-BkTextOrNull $item.CompanyName
+        $info.Version = ConvertTo-BkTextOrNull $item.FileVersion
+        $info.ProductVersion = ConvertTo-BkTextOrNull $item.ProductVersion
+        $info.OriginalFilename = ConvertTo-BkTextOrNull $item.OriginalFilename
         $info.SizeKB = [math]::Round([double]$item.Length / 1KB, 1)
         $info.CreatedAt = $item.CreationTime
         $info.ModifiedAt = $item.LastWriteTime
-    } elseif ($info.Exists -eq $false) {
+    } else {
         Write-Verbose "No file at '$($info.Path)'."
         return [pscustomobject]$info
     }
@@ -108,10 +102,10 @@ function Get-BkFileInfo {
         $info.SignatureStatus = $signature.Status
         $info.SignatureType = $signature.SignatureType
         $info.IsOSBinary = $signature.IsOSBinary
-        $info.Signer = & $textOrNull $signature.SignerName
-        $info.SignerSubject = & $textOrNull $signature.SignerSubject
-        $info.Issuer = & $textOrNull $signature.IssuerName
-        $info.TimeStamper = & $textOrNull $signature.TimeStamperName
+        $info.Signer = ConvertTo-BkTextOrNull $signature.SignerName
+        $info.SignerSubject = ConvertTo-BkTextOrNull $signature.SignerSubject
+        $info.Issuer = ConvertTo-BkTextOrNull $signature.IssuerName
+        $info.TimeStamper = ConvertTo-BkTextOrNull $signature.TimeStamperName
     } catch {
         Write-Verbose "Could not check the signature of '$($info.Path)': $($_.Exception.Message)"
     }

@@ -42,6 +42,51 @@ Describe 'Get-BkFileSignature' {
         }
     }
 
+    Context 'a signed file (Get-AuthenticodeSignature faked with made-up certificates built in memory)' {
+        BeforeAll {
+            # Nothing is written to a certificate store: the certificates exist
+            # only in this test's memory.
+            $newKey = { [System.Security.Cryptography.RSA]::Create(2048) }
+            $sha256 = [System.Security.Cryptography.HashAlgorithmName]::SHA256
+            $pkcs1 = [System.Security.Cryptography.RSASignaturePadding]::Pkcs1
+            $from = [DateTimeOffset]::Now.AddDays(-1)
+            $to = [DateTimeOffset]::Now.AddDays(1)
+            $caRequest = New-Object System.Security.Cryptography.X509Certificates.CertificateRequest -ArgumentList 'CN=Fake Root CA, O=Fake Trust', (& $newKey), $sha256, $pkcs1
+            $caRequest.CertificateExtensions.Add((New-Object System.Security.Cryptography.X509Certificates.X509BasicConstraintsExtension -ArgumentList $true, $false, 0, $true))
+            $ca = $caRequest.CreateSelfSigned($from, $to)
+            # A subject crafted so naive text parsing would read "Microsoft Windows".
+            $leafRequest = New-Object System.Security.Cryptography.X509Certificates.CertificateRequest -ArgumentList 'O="Evil, CN=Microsoft Windows,", CN=Fake Vendor', (& $newKey), $sha256, $pkcs1
+            $script:Leaf = $leafRequest.Create($ca, $from, $to, [byte[]](1, 2, 3, 4))
+            $stampRequest = New-Object System.Security.Cryptography.X509Certificates.CertificateRequest -ArgumentList 'O=Fake Stamp Org', (& $newKey), $sha256, $pkcs1
+            $script:Stamp = $stampRequest.CreateSelfSigned($from, $to)
+
+            Mock -CommandName Get-AuthenticodeSignature -ModuleName BloatKiller -MockWith {
+                [pscustomobject]@{
+                    Status = 'NotTrusted'; StatusMessage = 'Fake message.'; SignatureType = 'Authenticode'; IsOSBinary = $false
+                    SignerCertificate = $script:Leaf; TimeStamperCertificate = $script:Stamp
+                }
+            }
+            $script:Signed = Invoke-Check -Path 'C:\FakeVendor\fake.exe'
+        }
+
+        It 'reports the status and kind as text' {
+            $Signed.Status | Should -BeExactly 'NotTrusted'
+            $Signed.StatusMessage | Should -BeExactly 'Fake message.'
+            $Signed.SignatureType | Should -BeExactly 'Authenticode'
+            $Signed.IsOSBinary | Should -BeExactly $false
+        }
+
+        It 'names the signer from the certificate, not from the subject text' {
+            $Signed.SignerName | Should -BeExactly 'Fake Vendor'
+            $Signed.SignerSubject | Should -BeExactly $Leaf.Subject
+        }
+
+        It 'names the issuer and the timestamper (no CN: the organisation)' {
+            $Signed.IssuerName | Should -BeExactly 'Fake Root CA'
+            $Signed.TimeStamperName | Should -BeExactly 'Fake Stamp Org'
+        }
+    }
+
     It 'throws for a missing file' {
         { Invoke-Check -Path (Join-Path -Path $TestDrive -ChildPath 'missing.exe') } | Should -Throw
     }
