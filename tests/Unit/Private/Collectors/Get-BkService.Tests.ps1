@@ -160,7 +160,7 @@ Describe 'Get-BkService' {
 
         It 'reports the unreadable key through Write-Verbose' {
             Should -Invoke -CommandName Write-Verbose -ModuleName BloatKiller -Times 1 -Exactly -Scope Context -ParameterFilter {
-                $Message -like "*'FakeLockedSvc'*Access is denied*"
+                $Message -like "*\FakeLockedSvc'*Access is denied*"
             }
         }
 

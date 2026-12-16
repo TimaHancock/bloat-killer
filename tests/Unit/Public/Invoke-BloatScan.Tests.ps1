@@ -226,6 +226,30 @@ Describe 'Invoke-BloatScan' {
             ($Scan | Out-String) | Should -Match 'Errors\s*:\s*ScheduledTask: Could not query scheduled tasks'
         }
     }
+
+    Context 'timing each category (shown with -Verbose)' {
+        BeforeEach {
+            Mock -CommandName Write-Verbose -ModuleName BloatKiller
+            Mock -CommandName Get-BkScheduledTask -ModuleName BloatKiller -MockWith { throw 'Could not query scheduled tasks.' }
+            Invoke-BloatScan | Out-Null
+        }
+
+        It 'logs each finished category with its item count and seconds' -ForEach @(
+            @{ Name = 'Process'; Count = 2 }
+            @{ Name = 'Service'; Count = 1 }
+            @{ Name = 'Startup'; Count = 3 }
+        ) {
+            Should -Invoke Write-Verbose -ModuleName BloatKiller -Times 1 -Exactly -ParameterFilter {
+                $Message -match "^${Name}: $Count items in \d+[.,]\d s$"
+            }
+        }
+
+        It 'logs a failed category with the seconds it took to fail' {
+            Should -Invoke Write-Verbose -ModuleName BloatKiller -Times 1 -Exactly -ParameterFilter {
+                $Message -match '^ScheduledTask failed after \d+[.,]\d s$'
+            }
+        }
+    }
 }
 
 Describe 'Invoke-BloatScan -Verbose' {

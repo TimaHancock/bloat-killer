@@ -13,6 +13,9 @@ function Get-BkRegistryKey {
           - Any other failure (for example access denied) -> the error is thrown,
             so callers can tell "missing" from "unreadable".
 
+        Collectors normally call Read-BkRegistryKey, which skips and logs an
+        unreadable key; call this directly only to tell the two apart.
+
         REG_EXPAND_SZ values come back expanded and REG_MULTI_SZ values as
         string arrays (standard .NET behaviour). The key is opened for
         reading only.

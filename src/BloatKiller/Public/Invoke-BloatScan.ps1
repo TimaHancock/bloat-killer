@@ -88,9 +88,13 @@ function Invoke-BloatScan {
         foreach ($name in $requested) {
             Write-Progress -Activity 'BloatKiller scan' -Status "Collecting: $name" -PercentComplete ($step * 100 / $requested.Count)
             $step++
+            # Per-category time, so -Verbose shows which collector is slow.
+            $watch = [Diagnostics.Stopwatch]::StartNew()
             try {
                 $found[$name] = @(& $collectors[$name])
+                Write-Verbose ('{0}: {1} items in {2:N1} s' -f $name, $found[$name].Count, $watch.Elapsed.TotalSeconds)
             } catch {
+                Write-Verbose ('{0} failed after {1:N1} s' -f $name, $watch.Elapsed.TotalSeconds)
                 Write-Warning "The $name scan failed and is left out of this result: $($_.Exception.Message)"
                 $errors.Add([pscustomobject]@{
                         PSTypeName = 'BloatKiller.ScanError'

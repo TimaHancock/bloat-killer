@@ -129,13 +129,8 @@ function Get-BkScheduledTask {
         if (-not $serverByClassId.ContainsKey($ClassId)) {
             $server = $null
             foreach ($kind in 'InprocServer32', 'LocalServer32') {
-                $path = "HKLM:\SOFTWARE\Classes\CLSID\$ClassId\$kind"
-                try {
-                    $key = Get-BkRegistryKey -Path $path
-                } catch {
-                    Write-Verbose "Could not read registry key '$path': $($_.Exception.Message)"
-                    break
-                }
+                # An unreadable key falls through to the next kind, like a missing one.
+                $key = Read-BkRegistryKey -Path "HKLM:\SOFTWARE\Classes\CLSID\$ClassId\$kind"
                 if ($null -ne $key) {
                     $value = [string]$key.Values['']
                     if ($kind -eq 'InprocServer32') {

@@ -262,10 +262,29 @@ Describe 'Get-BkScheduledTask' {
             (Get-ByFullName '\Microsoft\Windows\FakeMaintenance\FakeComTask').Actions[0].ExecutablePath | Should -BeNullOrEmpty
         }
 
-        It 'logs once per class ID' {
+        It 'logs each of the two keys once per class ID' {
             Should -Invoke Write-Verbose -ModuleName BloatKiller -Scope Context -Times 3 -Exactly -ParameterFilter {
-                $Message -like '*CLSID*Access is denied*'
+                $Message -like '*CLSID*InprocServer32*Access is denied*'
             }
+            Should -Invoke Write-Verbose -ModuleName BloatKiller -Scope Context -Times 3 -Exactly -ParameterFilter {
+                $Message -like '*CLSID*LocalServer32*Access is denied*'
+            }
+        }
+    }
+
+    Context 'InprocServer32 unreadable, LocalServer32 readable' {
+        BeforeAll {
+            Mock -CommandName Get-BkRegistryKey -ModuleName BloatKiller -MockWith {
+                if ($Path -like '*\InprocServer32') {
+                    throw [System.UnauthorizedAccessException]::new('Access is denied.')
+                }
+                [pscustomobject]@{ PSTypeName = 'BloatKiller.RegistryKey'; Path = $Path; Values = @{ '' = '"C:\Program Files\FakeVendor\FakeHost.exe" -Embedding' }; SubKeyNames = @() }
+            }
+            $script:Result = @(Invoke-Collector)
+        }
+
+        It 'falls through to the out-of-process server' {
+            (Get-ByFullName '\Microsoft\Windows\FakeMaintenance\FakeComTask').Actions[0].ExecutablePath | Should -Be 'C:\Program Files\FakeVendor\FakeHost.exe'
         }
     }
 
