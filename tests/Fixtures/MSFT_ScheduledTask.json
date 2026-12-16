@@ -72,7 +72,7 @@
     "Author": null, "Description": null,
     "Actions": [
       { "CimClass": { "CimClassName": "MSFT_TaskExecAction" }, "Id": null,
-        "Execute": "%LOCALAPPDATA%\\Fake\\first.exe", "Arguments": "--event", "WorkingDirectory": null },
+        "Execute": "\"%BK_TEST_ROOT%\\Users\\%USERNAME%\\first.exe\"", "Arguments": "--event", "WorkingDirectory": null },
       { "CimClass": { "CimClassName": "MSFT_TaskComHandlerAction" }, "Id": null,
         "ClassId": "11111111-2222-3333-4444-555555555555", "Data": null },
       { "CimClass": { "CimClassName": "MSFT_TaskSendEmail" }, "Id": null }

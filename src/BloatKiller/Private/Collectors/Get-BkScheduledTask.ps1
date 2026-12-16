@@ -12,9 +12,9 @@ function Get-BkScheduledTask {
             becomes a [timespan].
           - Each Exec action's program is normalised (quotes removed,
             %VARIABLES% expanded). Per-user variables (%LOCALAPPDATA% and so
-            on) are expanded only for tasks that run as the current user;
-            otherwise they would point into the wrong profile, so they are
-            left as written. A bare name such as powershell.exe stays bare.
+            on) are expanded only for tasks that run as the current user
+            (same domain and name); otherwise they would point into the wrong
+            profile, so they are left as written while the rest is expanded. A bare name such as powershell.exe stays bare.
             Command shows Execute and Arguments as stored; trust
             ExecutablePath, not Command.
           - Each COM handler action's server is looked up under
@@ -92,7 +92,7 @@ function Get-BkScheduledTask {
     }
 
     # Text with surrounding spaces removed, or $null when empty.
-    $trimmed = {
+    $textOrNull = {
         param([string] $Text)
         $Text = $Text.Trim()
         if ($Text.Length -eq 0) {
@@ -102,14 +102,23 @@ function Get-BkScheduledTask {
     }
 
     # An Exec action's program. Per-user variables are expanded only when the
-    # task runs as the current user (RunAs may be "DOMAIN\name" or "name").
+    # task runs as the current user: "DOMAIN\name" must match both parts,
+    # a bare "name" matches the name.
     $programPathOf = {
         param([string] $Execute, [string] $RunAs)
-        $runsAsMe = $RunAs -and ($RunAs -split '\\')[-1] -eq $env:USERNAME
-        if (-not $runsAsMe -and $Execute -match $perUserVariable) {
-            return & $trimmed $Execute.Trim().Trim('"')
+        $parts = $RunAs -split '\\'
+        $runsAsMe = $RunAs -and $parts[-1] -eq $env:USERNAME -and ($parts.Count -eq 1 -or $parts[0] -eq $env:USERDOMAIN)
+        if ($runsAsMe) {
+            return ConvertTo-BkExpandedPath -Path $Execute
         }
-        ConvertTo-BkExpandedPath -Path $Execute
+        # Hide the per-user variables while the rest is normalised, then put
+        # them back as written. '|' can't appear in a Windows path.
+        $masked = [regex]::Replace($Execute, $perUserVariable, '|$1|', 'IgnoreCase')
+        $path = ConvertTo-BkExpandedPath -Path $masked
+        if ($null -eq $path) {
+            return $null
+        }
+        [regex]::Replace($path, '\|(\w+)\|', '%$1%')
     }
 
     # COM class ID -> the file that serves it, read once per class ID.
@@ -134,7 +143,9 @@ function Get-BkScheduledTask {
                     } else {
                         $server = (Split-BkCommandLine -CommandLine $value).ExecutablePath
                     }
-                    break
+                    if ($null -ne $server) {
+                        break    # an empty InprocServer32 falls through to LocalServer32
+                    }
                 }
             }
             $serverByClassId[$ClassId] = $server
@@ -142,16 +153,18 @@ function Get-BkScheduledTask {
         $serverByClassId[$ClassId]
     }
 
+    # Fields left out of the hashtable come out as $null (index access, because
+    # strict mode throws on a missing key read with a dot).
     $newAction = {
-        param([string] $Type, [string] $Command, [string] $ExecutablePath, [string] $Arguments, [string] $WorkingDirectory, [string] $ClassId)
+        param([hashtable] $Fields)
         [pscustomobject]@{
             PSTypeName       = 'BloatKiller.TaskAction'
-            Type             = $Type
-            Command          = & $trimmed $Command
-            ExecutablePath   = & $trimmed $ExecutablePath
-            Arguments        = & $trimmed $Arguments
-            WorkingDirectory = & $trimmed $WorkingDirectory
-            ClassId          = & $trimmed $ClassId
+            Type             = $Fields['Type']
+            Command          = & $textOrNull $Fields['Command']
+            ExecutablePath   = $Fields['ExecutablePath']
+            Arguments        = & $textOrNull $Fields['Arguments']
+            WorkingDirectory = & $textOrNull $Fields['WorkingDirectory']
+            ClassId          = $Fields['ClassId']
         }
     }
 
@@ -179,7 +192,7 @@ function Get-BkScheduledTask {
                     try {
                         $repeatEvery = [System.Xml.XmlConvert]::ToTimeSpan([string]$trigger.Repetition.Interval)
                     } catch {
-                        $repeatEvery = $null    # not an ISO 8601 duration
+                        Write-Verbose "Ignored repetition interval '$($trigger.Repetition.Interval)' on task '$($Task.TaskPath)$($Task.TaskName)': not an ISO 8601 duration"
                     }
                 }
                 [pscustomobject]@{
@@ -194,19 +207,26 @@ function Get-BkScheduledTask {
                 $class = & $classOf $action
                 if ($class -eq 'MSFT_TaskExecAction') {
                     # Execute holds only the program; the arguments are separate.
-                    $arguments = & $trimmed $action.Arguments
-                    & $newAction 'Exec' ('{0} {1}' -f $action.Execute, $arguments) (& $programPathOf $action.Execute $runAs) $arguments $action.WorkingDirectory $null
+                    $arguments = & $textOrNull $action.Arguments
+                    & $newAction @{
+                        Type             = 'Exec'
+                        Command          = '{0} {1}' -f $action.Execute, $arguments
+                        ExecutablePath   = & $programPathOf $action.Execute $runAs
+                        Arguments        = $arguments
+                        WorkingDirectory = $action.WorkingDirectory
+                    }
                 } elseif ($class -eq 'MSFT_TaskComHandlerAction') {
                     $bareId = ([string]$action.ClassId).Trim().Trim('{', '}')
                     if ($bareId.Length -eq 0) {
-                        & $newAction 'ComHandler' $null $null $null $null $null    # damaged action
+                        & $newAction @{ Type = 'ComHandler' }    # damaged action
                     } else {
                         $classId = '{' + $bareId + '}'
-                        & $newAction 'ComHandler' $classId (& $serverOf $classId) $null $null $classId
+                        & $newAction @{ Type = 'ComHandler'; Command = $classId; ExecutablePath = & $serverOf $classId; ClassId = $classId }
                     }
                 } else {
-                    # E-mail and message actions (retired by Windows) run nothing.
-                    & $newAction 'Other' $class $null $null $null $null
+                    # E-mail and message actions (retired by Windows) run nothing;
+                    # Command names the CIM class so the report can say what it is.
+                    & $newAction @{ Type = 'Other'; Command = $class }
                 }
             })
 

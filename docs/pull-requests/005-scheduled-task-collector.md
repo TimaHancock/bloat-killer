@@ -1,6 +1,6 @@
 # PR 005 — Scheduled task collector
 
-**Status:** 🟢 Implemented; PR review in progress (§12)
+**Status:** 🟢 Implemented and PR-reviewed (§12); merging into `epic/01-collectors`. You test it at the Epic 01 handoff
 **Branch:** `pr/005-scheduled-task-collector`, merging into `epic/01-collectors`
 **Phase:** 1 (skeleton + collectors)
 **Goal:** A read-only list of every scheduled task. For each one: where it sits in Task Scheduler, whether it is enabled or hidden, which account it runs as and with what rights, what makes it start (logon, boot, a schedule, an event), and which program or DLL it actually runs. Phase 3 needs this to spot vendors that re-enable themselves through a task; Phase 4 disables tasks by their full name.
@@ -86,9 +86,9 @@ Each action:
 
 | Property | Exec action | COM handler action |
 |---|---|---|
-| `Type` | `Exec` | `ComHandler` (anything else: `Other`) |
+| `Type` | `Exec` | `ComHandler` (anything else: `Other`, whose `Command` is the CIM class name, e.g. `MSFT_TaskSendEmail`; §12) |
 | `Command` | `Execute` and `Arguments` as stored, joined by a space | the class ID |
-| `ExecutablePath` | `Execute` through `ConvertTo-BkExpandedPath` (variables expanded, quotes removed). Per-user variables (`%LOCALAPPDATA%` ...) stay unexpanded unless the task runs as the current user (§12) | the DLL from §1.2 (or the `LocalServer32` program, §12), or `$null` if not registered |
+| `ExecutablePath` | `Execute` through `ConvertTo-BkExpandedPath` (variables expanded, quotes removed). Per-user variables (`%LOCALAPPDATA%` ...) stay as written unless the task runs as the current user, matched on domain and name; the rest is still expanded (§12) | the DLL from §1.2 (or the `LocalServer32` program, §12), or `$null` if not registered |
 | `Arguments` | `Arguments`, or `$null` | `$null` |
 | `WorkingDirectory` | as stored, or `$null` | `$null` |
 | `ClassId` | `$null` | the class ID |
@@ -134,10 +134,10 @@ Each action:
 | `\FakeVendor\FakeVendorUpdateTask` | Exec with quotes and arguments; logon trigger + daily trigger repeating every hour; SYSTEM, Highest |
 | `\FakeVendor\FakeVendorTelemetry` | Disabled; hidden; a test-owned `%BK_TEST_ROOT%` path; boot trigger known only by its CIM type name |
 | `\Microsoft\Windows\FakeMaintenance\FakeComTask` | COM handler with a registered class ID; idle trigger; group `Users` |
-| `\FakeOrphanCom` | COM handler whose class ID isn't registered |
-| `\FakeOnDemand` | no triggers; state and run level already names (`Queued`, `Highest`); blank arguments; an out-of-process COM handler (§12) |
-| `\FakeEventTask` | event, disabled session-change, base-class (`Other`), weekly and registration triggers; three actions (Exec with `%LOCALAPPDATA%`, COM with a bare class ID, e-mail); runs as `FAKEDOM\FakeUser` |
-| `\FakeBroken` | no `Principal`, no `Settings`, malformed interval, blank program, empty COM class ID, a trigger type name without a namespace |
+| `\FakeOrphanCom` | COM handler whose class ID isn't registered; Running (state 4); one-time trigger repeating every 15 minutes |
+| `\FakeOnDemand` | no triggers; state and run level already names (`Queued`, `Highest`); blank arguments; an out-of-process COM handler with an empty `InprocServer32` (§12) |
+| `\FakeEventTask` | event, disabled session-change, base-class (`Other`), weekly and registration triggers; three actions (Exec mixing `%BK_TEST_ROOT%` and the per-user `%USERNAME%`, COM with a bare class ID, e-mail); runs as `FAKEDOM\FakeUser` |
+| `\FakeBroken` | no `Principal`, no `Settings`, malformed interval, a trigger with empty `Enabled` and no `Repetition`, blank program, empty COM class ID, a trigger type name without a namespace |
 
 ---
 
@@ -266,3 +266,50 @@ Get-BkCimInstance MSFT_ScheduledTask (TaskScheduler namespace) ──► one row
 4. Gates (5.1 + 7 tests, lint, mutation check), then PR review
 
 **Not in scope:** unchanged from §6.
+
+---
+
+## 12. PR review (self-review, per docs/WORKFLOW.md)
+
+Three passes ran on the code: the built-in `code-review`, then `standards-spec-review` (two fresh reviewers, one against the coding standards, one against this plan), then mutation checks. None of them ran anything against your machine.
+
+### What the reviews changed
+| # | Found by | Problem | Fix |
+|---|---|---|---|
+| 1 | code-review | The type-name fallback needed a `/` before the class name, so `...#MSFT_TaskLogonTrigger` (no namespace) read as `Other` | Matches `#` or `/` |
+| 2 | code-review, spec review | A task running as another user with `%LOCALAPPDATA%` in its program expanded into *your* profile, so Phase 2 would check the wrong file. The first fix then skipped all normalisation; the spec review caught that, and that the user was matched by name only | Per-user variables stay as written unless the task runs as you, matched on **domain and name**; everything else (`%SystemDrive%`, quotes, `\??\`) is still normalised |
+| 3 | code-review | One damaged task (a missing property under strict mode) would stop the whole scan | Each task is converted in its own `try`; a failure is skipped and named in a verbose message |
+| 4 | code-review, spec review | COM handlers registered as an out-of-process `.exe` (`LocalServer32`) looked unregistered; an empty `InprocServer32` also stopped the lookup | Falls back to `LocalServer32` in both cases |
+| 5 | code-review | An empty class ID became `{}` and was looked up | `ClassId`/`Command` are `$null`, no lookup |
+| 6 | standards review | Six positional arguments to build an action | One hashtable of named fields (read by index, since strict mode throws on a missing key read with a dot; the tests caught that on the first run) |
+| 7 | standards review | A malformed repeat interval was ignored silently | Logged with `Write-Verbose` |
+| 8 | standards review | Redundant trims; a helper named like a value (`$trimmed`) | Removed; renamed `$textOrNull` |
+| 9 | spec review | `Command` for e-mail/message actions was unspecified; the fixture table and CHANGELOG lagged | `Command` names the CIM class (§3, tested); table and CHANGELOG updated |
+
+### Judgement calls kept as they are
+- **Reading `$env:USERNAME`/`$env:USERDOMAIN` in the collector**, like PR 004 reads `%APPDATA%`. An adapter just for this would add a layer with nothing varying across it; the tests set and restore the variables.
+- **"Read a registry key, log on failure" now exists in three collectors.** Worth one shared helper, but in its own small change, not this PR. Noted for after Epic 01.
+- **Bare program names and 32-bit PowerShell** are handled outside this PR (§6): Phase 2's shared path resolver, and a 32-bit guard in `Invoke-BloatScan` (PR 006).
+
+### Checks
+- **Tests:** all pass on PowerShell 7.7.1 and 5.1 (Pester 5.7.1).
+- **Lint:** no findings.
+- **Mutation checks**, each caught by at least one failing test:
+  - the state map (off by one)
+  - a trigger class removed from the map
+  - no `GroupId` fallback
+  - COM lookup skipped
+  - no type-name fallback
+  - class ID not cached
+  - braces not added
+  - empty `Enabled` read as disabled
+  - fallback needing a `/`
+  - per-user variables always expanded
+  - domain ignored
+  - nothing expanded for other users
+  - no `LocalServer32` fallback
+  - an empty `InprocServer32` stopping the lookup
+  - no per-task catch
+  - empty class ID getting braces
+  - interval error silent
+- **Not verified:** anything on your real machine, including whether real trigger objects carry `CimClass` (the fallback covers it if not). That is your Epic 01 test (§8).

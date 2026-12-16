@@ -6,7 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [0.5.0] - Unreleased
 
 ### Added
-- `Get-BkScheduledTask` (private collector): read-only snapshot of every scheduled task with state, hidden flag, account and elevation, triggers (kind, enabled, repetition) and actions, including the DLL behind COM handler tasks (PR 005).
+- `Get-BkScheduledTask` (private collector): read-only snapshot of every scheduled task with state, hidden flag, account and elevation, triggers (kind, enabled, repetition) and actions, including the server behind COM handler tasks (InprocServer32, else LocalServer32). Per-user variables in a task's program are expanded only when it runs as the scanning user; a damaged task is skipped, not fatal (PR 005).
 - `Get-BkCimInstance` adapter: optional `-Namespace`.
 
 ## [0.4.0] - Unreleased

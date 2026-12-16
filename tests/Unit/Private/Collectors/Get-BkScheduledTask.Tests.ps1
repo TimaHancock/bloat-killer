@@ -21,7 +21,9 @@ BeforeAll {
 
     $script:ComKey = 'HKLM:\SOFTWARE\Classes\CLSID\{11111111-2222-3333-4444-555555555555}\InprocServer32'
     $script:LocalServerKey = 'HKLM:\SOFTWARE\Classes\CLSID\{22222222-3333-4444-5555-666666666666}\LocalServer32'
+    $script:EmptyInprocKey = 'HKLM:\SOFTWARE\Classes\CLSID\{22222222-3333-4444-5555-666666666666}\InprocServer32'
     $script:RegistryByPath = @{
+        $EmptyInprocKey = [pscustomobject]@{ Path = $EmptyInprocKey; Values = @{ '' = '' }; SubKeyNames = @() }
         $ComKey         = [pscustomobject]@{ Path = $ComKey; Values = @{ '' = '%BK_TEST_ROOT%\System32\fakemaint.dll'; ThreadingModel = 'Both' }; SubKeyNames = @() }
         $LocalServerKey = [pscustomobject]@{ Path = $LocalServerKey; Values = @{ '' = '"C:\Program Files\FakeVendor\handler.exe" -Embedding' }; SubKeyNames = @() }
     }
@@ -44,11 +46,11 @@ Describe 'Get-BkScheduledTask' {
 
     BeforeAll {
         $env:BK_TEST_ROOT = 'C:\FakeRoot'
-        # The scanning user, and their LOCALAPPDATA, are set so expectations are literals.
+        # The scanning user is set so expectations are literals.
         $script:SavedUserName = $env:USERNAME
-        $script:SavedLocalAppData = $env:LOCALAPPDATA
+        $script:SavedUserDomain = $env:USERDOMAIN
         $env:USERNAME = 'BkScanner'
-        $env:LOCALAPPDATA = 'C:\FakeLocal'
+        $env:USERDOMAIN = 'BKDOM'
         Mock -CommandName Get-BkCimInstance -ModuleName BloatKiller -MockWith { $script:Tasks }
         Mock -CommandName Get-BkRegistryKey -ModuleName BloatKiller -MockWith { $script:RegistryByPath[$Path] }
         Mock -CommandName Write-Verbose -ModuleName BloatKiller
@@ -57,7 +59,7 @@ Describe 'Get-BkScheduledTask' {
     AfterAll {
         Remove-Item -Path Env:\BK_TEST_ROOT -ErrorAction SilentlyContinue
         $env:USERNAME = $script:SavedUserName
-        $env:LOCALAPPDATA = $script:SavedLocalAppData
+        $env:USERDOMAIN = $script:SavedUserDomain
     }
 
     Context 'full snapshot' {
@@ -140,6 +142,12 @@ Describe 'Get-BkScheduledTask' {
             (Get-ByFullName '\FakeVendor\FakeVendorUpdateTask').Triggers[0].RepeatEvery | Should -BeNullOrEmpty
         }
 
+        It 'logs a malformed repetition interval' {
+            Should -Invoke Write-Verbose -ModuleName BloatKiller -Scope Context -Times 1 -Exactly -ParameterFilter {
+                $Message -like "Ignored repetition interval 'garbage' on task '\FakeBroken'*"
+            }
+        }
+
         It 'leaves RepeatEvery empty for a malformed interval or no repetition' {
             (Get-ByFullName '\FakeBroken').Triggers[0].RepeatEvery | Should -BeNullOrEmpty    # 'garbage'
             (Get-ByFullName '\FakeBroken').Triggers[1].RepeatEvery | Should -BeNullOrEmpty    # no Repetition
@@ -175,11 +183,11 @@ Describe 'Get-BkScheduledTask' {
             (Get-ByFullName '\FakeBroken').Actions[0].ExecutablePath | Should -BeNullOrEmpty
         }
 
-        It 'leaves per-user variables unexpanded for a task that runs as someone else' {
-            (Get-ByFullName '\FakeEventTask').Actions[0].ExecutablePath | Should -Be '%LOCALAPPDATA%\Fake\first.exe'
+        It 'leaves per-user variables as written for a task that runs as someone else, expanding the rest' {
+            (Get-ByFullName '\FakeEventTask').Actions[0].ExecutablePath | Should -Be 'C:\FakeRoot\Users\%USERNAME%\first.exe'
         }
 
-        It 'falls back to LocalServer32 for an out-of-process COM handler' {
+        It 'falls back to LocalServer32 when InprocServer32 is empty' {
             $action = (Get-ByFullName '\FakeOnDemand').Actions[1]
             $action.ExecutablePath | Should -Be 'C:\Program Files\FakeVendor\handler.exe'
         }
@@ -209,11 +217,12 @@ Describe 'Get-BkScheduledTask' {
             $actions[1].ClassId | Should -Be '{11111111-2222-3333-4444-555555555555}'
             $actions[1].ExecutablePath | Should -Be 'C:\FakeRoot\System32\fakemaint.dll'
             $actions[2].ExecutablePath | Should -BeNullOrEmpty
+            $actions[2].Command | Should -Be 'MSFT_TaskSendEmail'
         }
 
         It 'reads each class ID once, only under HKLM Classes\CLSID' {
             # shared ID: InprocServer32 found (1); unregistered ID: both kinds (2);
-            # out-of-process ID: InprocServer32 missing, LocalServer32 found (2)
+            # out-of-process ID: InprocServer32 empty, LocalServer32 found (2)
             Should -Invoke Get-BkRegistryKey -ModuleName BloatKiller -Scope Context -Times 1 -Exactly -ParameterFilter { $Path -eq $script:ComKey }
             Should -Invoke Get-BkRegistryKey -ModuleName BloatKiller -Scope Context -Times 5 -Exactly
             Should -Invoke Get-BkRegistryKey -ModuleName BloatKiller -Scope Context -Times 0 -Exactly -ParameterFilter {
@@ -260,18 +269,23 @@ Describe 'Get-BkScheduledTask' {
         }
     }
 
-    Context 'task run by the scanning user' {
+    Context 'scanning user <UserDomain>\<UserName>' -ForEach @(
+        @{ UserDomain = 'FAKEDOM'; UserName = 'FakeUser'; Expected = 'C:\FakeRoot\Users\FakeUser\first.exe' }
+        @{ UserDomain = 'OTHERDOM'; UserName = 'FakeUser'; Expected = 'C:\FakeRoot\Users\%USERNAME%\first.exe' }
+    ) {
         BeforeAll {
-            $env:USERNAME = 'FakeUser'
+            $env:USERNAME = $UserName
+            $env:USERDOMAIN = $UserDomain
             $script:Result = @(Invoke-Collector)
         }
 
         AfterAll {
             $env:USERNAME = 'BkScanner'
+            $env:USERDOMAIN = 'BKDOM'
         }
 
-        It 'expands per-user variables (RunAs DOMAIN\name matches by name)' {
-            (Get-ByFullName '\FakeEventTask').Actions[0].ExecutablePath | Should -Be 'C:\FakeLocal\Fake\first.exe'
+        It 'expands per-user variables only when domain and name both match the task''s FAKEDOM\FakeUser' {
+            (Get-ByFullName '\FakeEventTask').Actions[0].ExecutablePath | Should -Be $Expected
         }
     }
 
