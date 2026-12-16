@@ -1,31 +1,28 @@
 <#
-    Tests for Initialize-BkNativeMethod. Add-Type is faked to fail, as it would
-    under a policy that blocks it. The type can't be unloaded once compiled, so
-    this runs only in a session where no earlier test has loaded it (run this
-    file on its own to exercise it).
+    Tests for Initialize-BkNativeMethod. Add-Type is replaced by a function that
+    fails, as it would under a policy that blocks it. A compiled type can't be
+    unloaded and other tests compile it, so this runs in a fresh PowerShell
+    process (a background job) where it isn't loaded yet.
 #>
-
-BeforeAll {
-    $script:ManifestPath = Join-Path -Path $PSScriptRoot -ChildPath '..\..\..\..\src\BloatKiller\BloatKiller.psd1'
-    Import-Module -Name $ManifestPath -Force -ErrorAction Stop
-}
-
-AfterAll {
-    Remove-Module -Name BloatKiller -Force -ErrorAction SilentlyContinue
-}
 
 Describe 'Initialize-BkNativeMethod' {
     It 'tries a blocked compile once, then repeats the same error' {
-        if ('BloatKiller.NativeMethods' -as [type]) {
-            Set-ItResult -Skipped -Because 'an earlier test in this session already compiled the type; run this file on its own'
-            return
-        }
-        InModuleScope BloatKiller {
-            Mock -CommandName Add-Type -MockWith { throw 'Cannot add type. Compilation is blocked.' }
-            { Initialize-BkNativeMethod } | Should -Throw '*Compilation is blocked*'
-            { Initialize-BkNativeMethod } | Should -Throw '*Compilation is blocked*'
-            Should -Invoke Add-Type -Times 1 -Exactly
-            Remove-Variable -Name 'BkNativeMethodError' -Scope Script
-        }
+        $manifest = Join-Path -Path $PSScriptRoot -ChildPath '..\..\..\..\src\BloatKiller\BloatKiller.psd1'
+        $result = Start-Job -ArgumentList (Resolve-Path -LiteralPath $manifest).Path -ScriptBlock {
+            param($Manifest)
+            $module = Import-Module -Name $Manifest -PassThru -ErrorAction Stop
+            & $module {
+                $script:addTypeCalls = 0
+                function script:Add-Type { $script:addTypeCalls++; throw 'Cannot add type. Compilation is blocked.' }
+                $errors = foreach ($attempt in 1..2) {
+                    try { Initialize-BkNativeMethod; 'no error' } catch { $_.Exception.Message }
+                }
+                [pscustomobject]@{ Calls = $script:addTypeCalls; Errors = @($errors) }
+            }
+        } | Receive-Job -Wait -AutoRemoveJob
+
+        $result.Calls | Should -Be 1
+        $result.Errors.Count | Should -Be 2
+        $result.Errors | ForEach-Object { $_ | Should -BeLike '*Compilation is blocked*' }
     }
 }

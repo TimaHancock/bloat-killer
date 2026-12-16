@@ -14,7 +14,10 @@ function Get-BkStartup {
           PackagedApp               Store/MSIX apps' own startup tasks (current user);
                                     IsEnabled from the task's State, Source is its key;
                                     Name and ExecutablePath from the installed package's
-                                    manifest (else the package name, no path). Apps not
+                                    manifest. If the package or manifest can't be read:
+                                    the package name, no path; if only the name can't be
+                                    resolved: the next name, path kept; a sparse package
+                                    (program outside the package): no path. Apps not
                                     installed for this user are left out
 
         For Run and StartupFolder entries, IsEnabled comes from the matching
@@ -298,12 +301,13 @@ function Get-BkStartup {
 
     # Family -> what the installed package tells us, looked up once per family:
     # $null = not installed (its entries are dropped); otherwise Package and
-    # Manifest, either of which is $null when it couldn't be had (logged).
+    # Manifest, either of which is $null when it couldn't be had (logged), and
+    # Root, the package folder without a trailing backslash.
     $packageInfoByFamily = @{}
     $packageInfoOf = {
         param([string] $PackageFamily)
         if (-not $packageInfoByFamily.ContainsKey($PackageFamily)) {
-            $info = [pscustomobject]@{ Package = $null; Manifest = $null; ManifestPath = $null }
+            $info = [pscustomobject]@{ Package = $null; Root = $null; Manifest = $null; ManifestPath = $null }
             try {
                 $info.Package = Get-BkPackage -FamilyName $PackageFamily
                 if ($null -eq $info.Package) {
@@ -314,7 +318,8 @@ function Get-BkStartup {
                 Write-Verbose "Could not look up package '$PackageFamily': $($_.Exception.Message)"
             }
             if ($null -ne $info -and $null -ne $info.Package) {
-                $info.ManifestPath = "$($info.Package.InstallPath.TrimEnd('\'))\AppxManifest.xml"
+                $info.Root = $info.Package.InstallPath.TrimEnd('\')
+                $info.ManifestPath = "$($info.Root)\AppxManifest.xml"
                 try {
                     $info.Manifest = Get-BkFileText -Path $info.ManifestPath
                     if ($null -eq $info.Manifest) {
@@ -355,7 +360,7 @@ function Get-BkStartup {
             # the package folder doesn't tell us. Better no path than a wrong one.
             Write-Verbose "Startup task '$TaskId' runs from outside its package (external location); program path unknown."
         } elseif ($parsed.Executable) {
-            $details.ExecutablePath = "$($Info.Package.InstallPath.TrimEnd('\'))\$($parsed.Executable)"
+            $details.ExecutablePath = "$($Info.Root)\$($parsed.Executable)"
         }
         foreach ($candidate in $parsed.DisplayNames) {
             if (-not $candidate.StartsWith('@{')) {

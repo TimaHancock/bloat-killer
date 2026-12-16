@@ -10,6 +10,7 @@ BeforeAll {
     $manifests = Join-Path -Path $PSScriptRoot -ChildPath '..\..\..\Fixtures\Manifests'
     $script:Chat = Get-Content -LiteralPath (Join-Path $manifests 'FakeChat.xml') -Raw
     $script:Notes = Get-Content -LiteralPath (Join-Path $manifests 'FakeNotes.xml') -Raw
+    $script:Sparse = Get-Content -LiteralPath (Join-Path $manifests 'FakeSparse.xml') -Raw
 
     function Invoke-Parse {
         param([string] $Manifest, [string] $TaskId, [string] $PackageName, [string] $PackageFullName)
@@ -81,8 +82,7 @@ Describe 'ConvertFrom-BkStartupTaskManifest' {
 
     Context 'sparse package (external location)' {
         It 'says so, so the caller does not join the path to the package folder' {
-            $sparse = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\..\..\Fixtures\Manifests\FakeSparse.xml') -Raw
-            (Invoke-Parse $sparse 'FakeChatStartup' 'Contoso.FakeChat' 'Contoso.FakeChat_1.2.3.0_x64__8fakepub01').UsesExternalLocation | Should -BeExactly $true
+            (Invoke-Parse $Sparse 'FakeChatStartup' 'Contoso.FakeChat' 'Contoso.FakeChat_1.2.3.0_x64__8fakepub01').UsesExternalLocation | Should -BeExactly $true
         }
     }
 

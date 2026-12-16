@@ -40,7 +40,7 @@ BeforeAll {
     # Packaged apps: made-up installed packages, manifests (tests\Fixtures\Manifests) and resource texts.
     $manifests = Join-Path -Path $fixtures -ChildPath 'Manifests'
     $script:ManifestText = @{
-        Chat  = Get-Content -LiteralPath (Join-Path $manifests 'FakeChat.xml') -Raw
+        Chat   = Get-Content -LiteralPath (Join-Path $manifests 'FakeChat.xml') -Raw
         Notes  = Get-Content -LiteralPath (Join-Path $manifests 'FakeNotes.xml') -Raw
         Sparse = Get-Content -LiteralPath (Join-Path $manifests 'FakeSparse.xml') -Raw
     }

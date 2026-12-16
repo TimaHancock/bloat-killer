@@ -63,7 +63,7 @@ Because the format is unofficial, your epic test (§8) compares the result with 
 
 | Property | Type | Example | Notes |
 |---|---|---|---|
-| `Name` | string | `FakeVendorTray` | the registry value name, the file name (`FakeChat.lnk`), the IFEO program name or the Winlogon value name. Not unique on its own: an entry is identified by `Source` + `Name` + `Command` (list values such as `Userinit` share one `Name`; revised in §12) |
+| `Name` | string | `FakeVendorTray` | the registry value name, the file name (`FakeChat.lnk`), the IFEO program name or the Winlogon value name. Not unique on its own: an entry is identified by `Source` + `Name` + `Command` (list values such as `Userinit` share one `Name`; revised in §12). Exception added in PR 009: a `PackagedApp` entry is identified by `Source` alone |
 | `Location` | string | `Run` | one of the §1 names |
 | `Scope` | string | `User` | `Machine` or `User` |
 | `Is32Bit` | bool | `False` | from a `WOW6432Node` key |

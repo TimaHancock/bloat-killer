@@ -9,9 +9,8 @@ function Get-BkPackage {
 
         Contract:
           - Family installed for this user -> { FullName; InstallPath } of its
-            main package (the newest, if two versions are registered). Resource
-            packages in the same family (a non-empty resource ID in the full
-            name) are never chosen; a family with only those throws.
+            main package, as Select-BkMainPackage picks it (a family with only
+            resource packages throws).
           - Family not installed           -> $null.
           - Any other failure (a Windows error code, or Add-Type blocked) -> thrown.
 
@@ -55,14 +54,8 @@ function Get-BkPackage {
     }
 
     # The buffer holds the full names one after another, each ending in a null.
-    # Full name: Name_Version_Architecture_ResourceId_PublisherId.
     $fullNames = @((New-Object -TypeName string -ArgumentList (, $buffer)).Split([char]0) | Where-Object { $_ })
-    $main = @($fullNames | Where-Object { ($_ -split '_')[3] -eq '' })
-    if ($main.Count -eq 0) {
-        throw "Package family '$FamilyName' has no main package installed, only: $($fullNames -join ', ')."
-    }
-    # During an update two versions can be registered: take the newest.
-    $fullName = @($main | Sort-Object -Property { ($_ -split '_')[1] -as [version] } -Descending)[0]
+    $fullName = Select-BkMainPackage -FullName $fullNames -FamilyName $FamilyName
 
     [uint32] $pathLength = 0
     $result = [BloatKiller.NativeMethods]::GetPackagePathByFullName($fullName, [ref] $pathLength, $null)
