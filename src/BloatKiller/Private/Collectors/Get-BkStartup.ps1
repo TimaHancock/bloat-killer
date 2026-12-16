@@ -11,6 +11,9 @@ function Get-BkStartup {
           IFEO                      programs with an Image File Execution Options Debugger
           AppInit                   each DLL in AppInit_DLLs (IsEnabled follows
                                     LoadAppInit_DLLs only; Secure Boot also blocks them)
+          PackagedApp               Store/MSIX apps' own startup tasks (current user);
+                                    IsEnabled from the task's State, Source is its key,
+                                    Name is the package name; no program path yet
 
         For Run and StartupFolder entries, IsEnabled comes from the matching
         StartupApproved key (the flag Task Manager sets); StartupApprovedPath
@@ -19,8 +22,10 @@ function Get-BkStartup {
         Command: list values (Userinit, Shell, AppInit_DLLs) share one Name.
 
         A location that can't be read is skipped with a Write-Verbose message;
-        a missing one is skipped silently. A value that isn't text can't be run
-        by Windows, so it is skipped with a Write-Verbose message. Nothing is changed.
+        a missing one is skipped silently. A command value that isn't text can't be run
+        by Windows, so it is skipped with a Write-Verbose message. A packaged
+        task whose State isn't a DWORD from 0 to 4 is listed with IsEnabled
+        $null (unknown), also with a message. Nothing is changed.
 
     .OUTPUTS
         BloatKiller.StartupItem
@@ -40,8 +45,13 @@ function Get-BkStartup {
     $hkcuNt = 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion'
     $startupSubPath = 'Microsoft\Windows\Start Menu\Programs\Startup'
 
+    # A flag with no disable time: for locations that keep only on/off.
+    $newFlag = {
+        param([AllowNull()] [object] $IsEnabled)
+        [pscustomobject]@{ PSTypeName = 'BloatKiller.StartupFlag'; IsEnabled = $IsEnabled; DisabledAt = $null }
+    }
     $flagEnabled = ConvertFrom-BkStartupApprovedValue -Data $null
-    $flagUnknown = [pscustomobject]@{ PSTypeName = 'BloatKiller.StartupFlag'; IsEnabled = $null; DisabledAt = $null }
+    $flagUnknown = & $newFlag $null
 
     # --- Small local helpers -------------------------------------------------
     # StartupApproved value name -> flag. Hashtable keys ignore case, as Windows
@@ -264,17 +274,55 @@ function Get-BkStartup {
         if ($null -eq $key) {
             continue
         }
-        $flag = [pscustomobject]@{
-            PSTypeName = 'BloatKiller.StartupFlag'
-            IsEnabled  = (($key.Values['LoadAppInit_DLLs'] -as [int]) -eq 1)
-            DisabledAt = $null
-        }
+        $flag = & $newFlag (($key.Values['LoadAppInit_DLLs'] -as [int]) -eq 1)
         # Windows splits this list on spaces or commas (installers use short 8.3 names).
         foreach ($dll in ([string](& $textOf $key.Values 'AppInit_DLLs' $where.Source) -split '[,\s]+')) {
             if ($dll.Length -eq 0) {
                 continue
             }
             & $newItem $where 'AppInit_DLLs' $dll (& $asPath $dll) $flag
+        }
+    }
+
+    # --- 6. Packaged (Store/MSIX) apps that declare a startup task -----------
+    # Per user: SystemAppData\<PackageFamilyName>\<TaskId> with a DWORD State
+    # (StartupTaskState). Undocumented location, like StartupApproved; it is the
+    # state Task Manager shows and sets. Other subkeys have no State.
+    $packagedRoot = 'HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData'
+    $packagedEnabled = @{ 0 = $false; 1 = $false; 2 = $true; 3 = $false; 4 = $true }    # Disabled, DisabledByUser, Enabled, DisabledByPolicy, EnabledByPolicy
+    $packagedWhere = @{ Location = 'PackagedApp'; Scope = 'User'; Is32Bit = $false; Source = $null; StartupApprovedPath = $null }
+    $rootKey = Read-BkRegistryKey -Path $packagedRoot
+    $packageFamilies = @()
+    if ($null -ne $rootKey) {
+        $packageFamilies = @($rootKey.SubKeyNames | Sort-Object)
+    }
+    foreach ($packageFamily in $packageFamilies) {
+        $familyKey = Read-BkRegistryKey -Path "$packagedRoot\$packageFamily"
+        if ($null -eq $familyKey) {
+            continue
+        }
+        $packageName = $packageFamily -replace '_[^_]+$', ''    # Name_PublisherId -> Name
+        foreach ($taskId in @($familyKey.SubKeyNames | Sort-Object)) {
+            $source = "$packagedRoot\$packageFamily\$taskId"
+            $taskKey = Read-BkRegistryKey -Path $source
+            if ($null -eq $taskKey -or -not $taskKey.Values.ContainsKey('State')) {
+                continue
+            }
+            # A real State is a DWORD (Int32); Int64 is accepted too (test JSON in
+            # PowerShell 7). Text, other types or a value outside 0-4 is unknown.
+            $state = $taskKey.Values['State']
+            $isEnabled = $null
+            if (($state -is [int] -or $state -is [long]) -and $state -ge 0 -and $state -le 4) {
+                $isEnabled = $packagedEnabled[[int]$state]
+            } else {
+                Write-Verbose "Unknown startup state '$state' at '$source'; enabled state unknown."
+            }
+            $where = $packagedWhere.Clone()
+            $where.Source = $source
+            # No command line ($newItem's [string] parameter would turn $null into '').
+            $item = & $newItem $where $packageName $null (& $asPath $null) (& $newFlag $isEnabled)
+            $item.Command = $null
+            $item
         }
     }
 }
