@@ -7,14 +7,16 @@ function Get-BkStartup {
         Reads these locations (current user and machine):
           Run, RunOnce, PolicyRun   registry values, one entry per value
           StartupFolder             files in the two Startup folders; shortcuts are resolved
-          Winlogon                  Shell and Userinit (each Userinit item is an entry)
+          Winlogon                  Shell and Userinit (each comma-separated item is an entry)
           IFEO                      programs with an Image File Execution Options Debugger
-          AppInit                   each DLL in AppInit_DLLs
+          AppInit                   each DLL in AppInit_DLLs (IsEnabled follows
+                                    LoadAppInit_DLLs only; Secure Boot also blocks them)
 
         For Run and StartupFolder entries, IsEnabled comes from the matching
         StartupApproved key (the flag Task Manager sets); StartupApprovedPath
-        names that key so Phase 4 can write to it. An entry is identified by
-        Source + Name; Name alone isn't unique.
+        names that key so Phase 4 can write to it; if that key can't be read,
+        IsEnabled is $null (unknown). An entry is identified by Source + Name +
+        Command: list values (Userinit, Shell, AppInit_DLLs) share one Name.
 
         A location that can't be read is skipped with a Write-Verbose message;
         a missing one is skipped silently. Nothing is changed.
@@ -38,6 +40,7 @@ function Get-BkStartup {
     $startupSubPath = 'Microsoft\Windows\Start Menu\Programs\Startup'
 
     $enabled = [pscustomobject]@{ IsEnabled = $true; DisabledAt = $null }
+    $unknown = [pscustomobject]@{ IsEnabled = $null; DisabledAt = $null }
 
     # --- Small local helpers -------------------------------------------------
     $readKey = {
@@ -50,12 +53,18 @@ function Get-BkStartup {
     }
 
     # StartupApproved value name -> { IsEnabled; DisabledAt }. Hashtable keys
-    # ignore case, as Windows does for value names.
+    # ignore case, as Windows does for value names. Returns $null when the key
+    # exists but can't be read, so entries become "unknown", not "enabled".
     $readFlags = {
         param([string] $Path)
         $flags = @{}
         if ($Path) {
-            $key = & $readKey $Path
+            try {
+                $key = Get-BkRegistryKey -Path $Path
+            } catch {
+                Write-Verbose "Could not read registry key '$Path' (enabled state unknown): $($_.Exception.Message)"
+                return $null
+            }
             if ($null -ne $key) {
                 foreach ($name in @($key.Values.Keys)) {
                     $flags[$name] = ConvertFrom-BkStartupApprovedValue -Data ($key.Values[$name] -as [byte[]])
@@ -63,6 +72,18 @@ function Get-BkStartup {
             }
         }
         $flags
+    }
+
+    $flagFor = {
+        param($Flags, [string] $Name)
+        if ($null -eq $Flags) {
+            return $unknown
+        }
+        $flag = $Flags[$Name]
+        if ($null -eq $flag) {
+            return $enabled    # no flag means enabled
+        }
+        $flag
     }
 
     # Where = location fields, Parsed = { ExecutablePath; Arguments; IsQuoted },
@@ -110,7 +131,11 @@ function Get-BkStartup {
         }
         $flags = & $readFlags $where.Approved
         foreach ($valueName in @($key.Values.Keys | Sort-Object)) {
-            $command = [string]$key.Values[$valueName]
+            $command = $key.Values[$valueName]
+            if ($command -isnot [string]) {
+                Write-Verbose "Skipped value '$valueName' in '$($where.Source)': not a text value, so Windows can't run it"
+                continue
+            }
             if ([string]::IsNullOrWhiteSpace($command)) {
                 continue    # runs nothing
             }
@@ -118,11 +143,7 @@ function Get-BkStartup {
             if ($name -eq '') {
                 $name = '(Default)'
             }
-            $flag = $flags[$valueName]
-            if ($null -eq $flag) {
-                $flag = $enabled
-            }
-            & $newItem $where $name $command (Split-BkCommandLine -CommandLine $command) $flag
+            & $newItem $where $name $command (Split-BkCommandLine -CommandLine $command) (& $flagFor $flags $valueName)
         }
     }
 
@@ -179,11 +200,7 @@ function Get-BkStartup {
                 }
             }
 
-            $flag = $flags[$file.Name]
-            if ($null -eq $flag) {
-                $flag = $enabled
-            }
-            & $newItem $where $file.Name $command $parsed $flag
+            & $newItem $where $file.Name $command $parsed (& $flagFor $flags $file.Name)
         }
     }
 
@@ -198,11 +215,8 @@ function Get-BkStartup {
             continue
         }
         foreach ($valueName in $where.ValueNames) {
-            $commands = @([string]$key.Values[$valueName])
-            if ($valueName -eq 'Userinit') {
-                $commands = $commands[0] -split ','    # a comma-separated list
-            }
-            foreach ($command in $commands) {
+            # Both values are comma-separated lists; malware appends to them.
+            foreach ($command in ([string]$key.Values[$valueName] -split ',')) {
                 if ([string]::IsNullOrWhiteSpace($command)) {
                     continue
                 }
@@ -247,7 +261,7 @@ function Get-BkStartup {
         if ($null -eq $key) {
             continue
         }
-        $flag = [pscustomobject]@{ IsEnabled = ([int]$key.Values['LoadAppInit_DLLs'] -eq 1); DisabledAt = $null }
+        $flag = [pscustomobject]@{ IsEnabled = (($key.Values['LoadAppInit_DLLs'] -as [int]) -eq 1); DisabledAt = $null }
         # Windows splits this list on spaces or commas (installers use short 8.3 names).
         foreach ($dll in ([string]$key.Values['AppInit_DLLs'] -split '[,\s]+')) {
             if ($dll.Length -eq 0) {

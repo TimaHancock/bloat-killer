@@ -89,7 +89,7 @@ Describe 'Get-BkStartup' {
         }
 
         It 'returns one object per startup entry' {
-            $Result.Count | Should -Be 18
+            $Result.Count | Should -Be 19
         }
 
         It 'lists each location with the right Location, Scope and Is32Bit' {
@@ -105,7 +105,7 @@ Describe 'Get-BkStartup' {
                 'RunOnce, User, False=1'
                 'StartupFolder, Machine, False=2'
                 'StartupFolder, User, False=3'
-                'Winlogon, Machine, False=3'
+                'Winlogon, Machine, False=4'
             )
         }
 
@@ -138,8 +138,9 @@ Describe 'Get-BkStartup' {
             $entry.DisabledAt | Should -BeNullOrEmpty
         }
 
-        It 'skips a value with blank data and ignores a flag with no matching entry' {
+        It 'skips a value with blank data or a non-text value, and ignores a flag with no matching entry' {
             Get-Entry "$HkcuCv\Run" 'FakeBlank' | Should -BeNullOrEmpty
+            Get-Entry "$HkcuCv\Run" 'FakeDword' | Should -BeNullOrEmpty
             Get-Entry "$HkcuCv\Run" 'FakeOrphanFlag' | Should -BeNullOrEmpty
         }
 
@@ -194,10 +195,11 @@ Describe 'Get-BkStartup' {
             }
         }
 
-        It 'lists Winlogon Shell, and each Userinit item separately' {
+        It 'lists each comma-separated Shell and Userinit item separately' {
             $winlogon = @($Result | Where-Object Location -eq 'Winlogon')
             ($winlogon | ForEach-Object { '{0}: {1}' -f $_.Name, $_.ExecutablePath }) | Should -Be @(
                 'Shell: explorer.exe'
+                'Shell: C:\Fake\evil.exe'
                 'Userinit: C:\Windows\system32\userinit.exe'
                 'Userinit: C:\Fake\extra.exe'
             )
@@ -211,7 +213,7 @@ Describe 'Get-BkStartup' {
             Get-Entry "$Ifeo\fakecompat.exe" 'fakecompat.exe' | Should -BeNullOrEmpty
         }
 
-        It 'lists each AppInit DLL, enabled only when LoadAppInit_DLLs is 1' {
+        It 'lists each AppInit DLL, enabled only when LoadAppInit_DLLs is 1 (a non-number counts as off)' {
             $appInit = @($Result | Where-Object Location -eq 'AppInit')
             ($appInit | ForEach-Object { '{0} {1}' -f $_.ExecutablePath, $_.IsEnabled }) | Should -Be @(
                 'C:\Fake\one.dll False'
@@ -269,6 +271,34 @@ Describe 'Get-BkStartup' {
             }
             $script:Result = @(Invoke-Collector)
             ($ReadPaths | Sort-Object) | Should -Be ($expected | Sort-Object)
+        }
+    }
+
+    Context 'StartupApproved key unreadable' {
+        BeforeAll {
+            Mock -CommandName Get-BkRegistryKey -ModuleName BloatKiller -MockWith {
+                if ($Path -eq 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run') {
+                    throw [System.UnauthorizedAccessException]::new('Access is denied.')
+                }
+                $script:RegistryByPath[$Path]
+            }
+            $script:Result = @(Invoke-Collector)
+        }
+
+        It 'reports the enabled state as unknown, not enabled' {
+            $entry = Get-Entry "$HklmCv\Run" 'FakeUpdater'
+            $entry | Should -Not -BeNullOrEmpty
+            $entry.IsEnabled | Should -BeNullOrEmpty
+        }
+
+        It 'says why in a verbose message' {
+            Should -Invoke Write-Verbose -ModuleName BloatKiller -Scope Context -Times 1 -Exactly -ParameterFilter {
+                $Message -like '*StartupApproved\Run*enabled state unknown*'
+            }
+        }
+
+        It 'still reads other flags' {
+            (Get-Entry "$HkcuCv\Run" 'FakeVendorTray').IsEnabled | Should -BeFalse
         }
     }
 

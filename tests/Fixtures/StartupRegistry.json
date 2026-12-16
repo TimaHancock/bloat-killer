@@ -17,6 +17,7 @@
     "Values": {
       "FakeVendorTray": "\"C:\\Program Files\\FakeVendor\\tray.exe\" /min",
       "FakeBlank": "  ",
+      "FakeDword": 1,
       "(default)": "C:\\Fake\\default.exe"
     }
   },
@@ -37,7 +38,7 @@
   },
   "HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon": {
     "Values": {
-      "Shell": "explorer.exe",
+      "Shell": "explorer.exe, C:\\Fake\\evil.exe",
       "Userinit": "C:\\Windows\\system32\\userinit.exe,C:\\Fake\\extra.exe,",
       "AutoRestartShell": 1
     }
@@ -52,7 +53,7 @@
     "Values": { "DisableHeapLookaside": 1 }
   },
   "HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Windows": {
-    "Values": { "AppInit_DLLs": "C:\\Fake\\one.dll, %BK_TEST_ROOT%\\two.dll", "LoadAppInit_DLLs": 0 }
+    "Values": { "AppInit_DLLs": "C:\\Fake\\one.dll, %BK_TEST_ROOT%\\two.dll", "LoadAppInit_DLLs": "yes" }
   },
   "HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows NT\\CurrentVersion\\Windows": {
     "Values": { "AppInit_DLLs": "C:\\Fake\\wow32.dll", "LoadAppInit_DLLs": 1 }

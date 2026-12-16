@@ -1,6 +1,6 @@
 # PR 004 — Startup collector
 
-**Status:** 🟢 Plan self-reviewed (§11), being implemented
+**Status:** 🟢 Implemented; PR review in progress (§12)
 **Branch:** `pr/004-startup-collector`, merging into `epic/01-collectors`
 **Phase:** 1 (skeleton + collectors)
 **Goal:** A read-only list of everything set to start when Windows boots or you sign in, outside services and scheduled tasks. For each entry: where it is set up, what actually runs, and whether it is currently enabled. Task Manager's Startup tab shows only part of this. Phase 3 needs the unusual spots (Winlogon, IFEO, AppInit) to flag possible malware. Phase 4 needs the enabled flag to disable entries the same way Task Manager does.
@@ -63,7 +63,7 @@ Because the format is unofficial, your epic test (§8) compares the result with 
 
 | Property | Type | Example | Notes |
 |---|---|---|---|
-| `Name` | string | `FakeVendorTray` | the registry value name, the file name (`FakeChat.lnk`), the IFEO program name or the Winlogon value name. Not unique on its own: an entry is identified by `Source` + `Name` |
+| `Name` | string | `FakeVendorTray` | the registry value name, the file name (`FakeChat.lnk`), the IFEO program name or the Winlogon value name. Not unique on its own: an entry is identified by `Source` + `Name` + `Command` (list values such as `Userinit` share one `Name`; revised in §12) |
 | `Location` | string | `Run` | one of the §1 names |
 | `Scope` | string | `User` | `Machine` or `User` |
 | `Is32Bit` | bool | `False` | from a `WOW6432Node` key |
@@ -72,7 +72,7 @@ Because the format is unofficial, your epic test (§8) compares the result with 
 | `ExecutablePath` | string | `C:\...\tray.exe` | through `Split-BkCommandLine`; for a shortcut, its target through `ConvertTo-BkExpandedPath` |
 | `Arguments` | string | `/min` | |
 | `IsQuoted` | bool | `True` | from `Split-BkCommandLine`; `$null` for shortcuts and AppInit DLLs (not command lines) |
-| `IsEnabled` | bool | `False` | §2; `LoadAppInit_DLLs` for AppInit; `$true` where no flag exists |
+| `IsEnabled` | bool | `False` | §2; `LoadAppInit_DLLs` for AppInit; `$true` where no flag exists; `$null` (unknown) when the flag key can't be read (added in §12) |
 | `DisabledAt` | datetime | `2026-03-01 09:30` | local time; `$null` when enabled or unknown |
 | `StartupApprovedPath` | string | `HKCU:\...\StartupApproved\Run` | the key that holds this entry's enabled flag (value name = `Name`); `$null` where §1 lists no flag. Added in §11 so Phase 4 doesn't work the mapping out a second time |
 
@@ -85,8 +85,11 @@ Because the format is unofficial, your epic test (§8) compares the result with 
 | Key or folder missing | Skipped silently (most machines have no `RunOnce`, `PolicyRun` or IFEO `Debugger` entries) |
 | Key unreadable (access denied) | Caught **per location**; a `Write-Verbose` names the key and the scan goes on |
 | Value with blank data | Skipped: it runs nothing |
+| Value that isn't text (for example a DWORD left by an installer) | Skipped with a `Write-Verbose` (added in §12) |
+| `StartupApproved` key unreadable | Entries listed with `IsEnabled = $null` and a `Write-Verbose` (added in §12) |
+| `LoadAppInit_DLLs` not a number | Treated as off (added in §12) |
 | The key's unnamed default value | Listed as `(Default)` if it has data (Windows runs it like any other value) |
-| `Userinit` is a comma-separated list (`C:\...\userinit.exe,`) | One entry per non-blank item, each named `Userinit` |
+| `Shell` and `Userinit` are comma-separated lists (`C:\...\userinit.exe,`) | One entry per non-blank item, named after the value (`Shell` split too since §12) |
 | `AppInit_DLLs` is separated by spaces or commas | One entry per DLL, normalised with `ConvertTo-BkExpandedPath` |
 | IFEO subkey without `Debugger` (most of them only hold compatibility settings) | Not listed |
 | Shortcut with an empty target (some installer "advertised" shortcuts) | Listed; `ExecutablePath` is `$null` |
@@ -138,6 +141,7 @@ Because the format is unofficial, your epic test (§8) compares the result with 
 - Services (PR 003) and scheduled tasks (PR 005).
 - Rarer spots that Sysinternals **Autoruns** covers (Active Setup, shell extensions, `BootExecute`, LSA packages, Winsock providers, `RunOnceEx`). Autoruns stays the tool for a full sweep.
 - Signature, publisher and file details go to Phase 2; judging entries goes to Phase 3; disabling goes to Phase 4.
+- Whether AppInit DLLs really load: `IsEnabled` follows `LoadAppInit_DLLs` only. On Windows 8 and later, Secure Boot (and `RequireSignedAppInit_DLLs`) can block them even when it is 1. Phase 3 can weigh that.
 - Running from 32-bit PowerShell, where Windows redirects the registry view. The module is meant for 64-bit PowerShell.
 
 ---

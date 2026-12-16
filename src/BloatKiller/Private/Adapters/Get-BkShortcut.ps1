@@ -38,6 +38,7 @@ function Get-BkShortcut {
     }
 
     $shell = New-Object -ComObject 'WScript.Shell'
+    $shortcut = $null
     try {
         $shortcut = $shell.CreateShortcut($Path)
         [pscustomobject]@{
@@ -46,6 +47,9 @@ function Get-BkShortcut {
             Arguments  = $shortcut.Arguments
         }
     } finally {
+        if ($null -ne $shortcut) {
+            [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($shortcut)
+        }
         [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($shell)
     }
 }
