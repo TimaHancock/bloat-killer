@@ -6,6 +6,8 @@
                            (HKCU Policies Run throws access denied)
       Get-BkFolderFile  -> made-up Startup folder listings (below)
       Get-BkShortcut    -> made-up shortcut targets (below; Broken.lnk throws)
+      Get-BkPackage, Get-BkFileText, Resolve-BkIndirectString -> made-up packages,
+                           manifests (tests\Fixtures\Manifests) and resource texts (below)
     $env:ProgramData and $env:APPDATA point at fake folders during the tests.
 #>
 
@@ -34,6 +36,26 @@ BeforeAll {
     $script:HklmNt = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
     $script:Ifeo = "$HklmNt\Image File Execution Options"
     $script:PackagedRoot = 'HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData'
+
+    # Packaged apps: made-up installed packages, manifests (tests\Fixtures\Manifests) and resource texts.
+    $manifests = Join-Path -Path $fixtures -ChildPath 'Manifests'
+    $script:ManifestText = @{
+        Chat  = Get-Content -LiteralPath (Join-Path $manifests 'FakeChat.xml') -Raw
+        Notes = Get-Content -LiteralPath (Join-Path $manifests 'FakeNotes.xml') -Raw
+    }
+    $apps = 'C:\Program Files\WindowsApps'
+    $script:PackageByFamily = @{
+        'Contoso.FakeChat_8fakepub01'  = [pscustomobject]@{ FullName = 'Contoso.FakeChat_1.2.3.0_x64__8fakepub01'; InstallPath = "$apps\Contoso.FakeChat_1.2.3.0_x64__8fakepub01" }
+        'Contoso.FakeNotes_8fakepub01' = [pscustomobject]@{ FullName = 'Contoso.FakeNotes_4.5.0.0_x64__8fakepub01'; InstallPath = "$apps\Contoso.FakeNotes_4.5.0.0_x64__8fakepub01" }
+        'Fabrikam.FakeSync_9fakepub02' = [pscustomobject]@{ FullName = 'Fabrikam.FakeSync_2.0.0.0_x64__9fakepub02'; InstallPath = "$apps\Fabrikam.FakeSync_2.0.0.0_x64__9fakepub02" }
+    }
+    $script:ManifestByPath = @{
+        "$apps\Contoso.FakeChat_1.2.3.0_x64__8fakepub01\AppxManifest.xml"  = $ManifestText['Chat']
+        "$apps\Contoso.FakeNotes_4.5.0.0_x64__8fakepub01\AppxManifest.xml" = $ManifestText['Notes']
+    }
+    $script:ResolvedText = @{
+        '@{Contoso.FakeNotes_4.5.0.0_x64__8fakepub01?ms-resource://Contoso.FakeNotes/Strings/StartupName}' = 'Fake Notes'
+    }
 
     function Invoke-Collector {
         InModuleScope BloatKiller { Get-BkStartup }
@@ -75,6 +97,14 @@ Describe 'Get-BkStartup' {
             }
             [pscustomobject]$script:Shortcuts[$Path]
         }
+        Mock -CommandName Get-BkPackage -ModuleName BloatKiller -MockWith {
+            if ($FamilyName -eq 'MalformedFamily') {
+                throw 'Add-Type is blocked by policy.'
+            }
+            $script:PackageByFamily[$FamilyName]
+        }
+        Mock -CommandName Get-BkFileText -ModuleName BloatKiller -MockWith { $script:ManifestByPath[$Path] }
+        Mock -CommandName Resolve-BkIndirectString -ModuleName BloatKiller -MockWith { $script:ResolvedText[$Text] }
         Mock -CommandName Write-Verbose -ModuleName BloatKiller
     }
 
@@ -284,7 +314,7 @@ Describe 'Get-BkStartup' {
             }
         }
 
-        It 'lists one entry per subkey with a State, skipping other subkeys and locked keys' {
+        It 'lists one entry per subkey with a State, skipping other subkeys, locked keys and apps not installed' {
             ($Packaged.Source | Sort-Object) | Should -Be @(
                 "$PackagedRoot\Contoso.FakeChat_8fakepub01\FakeChatStartup"
                 "$PackagedRoot\Contoso.FakeNotes_8fakepub01\NotesStartup"
@@ -298,9 +328,25 @@ Describe 'Get-BkStartup' {
             )
         }
 
-        It 'names an entry after its package' {
-            (Get-PackagedEntry 'Contoso.FakeChat_8fakepub01' 'FakeChatStartup').Name | Should -Be 'Contoso.FakeChat'
-            (Get-PackagedEntry 'MalformedFamily' 'Task').Name | Should -Be 'MalformedFamily'
+        It 'names and paths <Family>\<TaskId> as <Name>' -ForEach @(
+            @{ Family = 'Contoso.FakeChat_8fakepub01'; TaskId = 'FakeChatStartup'; Name = 'Fake Chat'; Path = 'C:\Program Files\WindowsApps\Contoso.FakeChat_1.2.3.0_x64__8fakepub01\bin\FakeChatTray.exe' }
+            @{ Family = 'Contoso.FakeNotes_8fakepub01'; TaskId = 'NotesStartup'; Name = 'Fake Notes'; Path = 'C:\Program Files\WindowsApps\Contoso.FakeNotes_4.5.0.0_x64__8fakepub01\app\FakeNotes.exe' }
+            @{ Family = 'Fabrikam.FakeSync_9fakepub02'; TaskId = 'SyncDisabled'; Name = 'Fabrikam.FakeSync'; Path = $null }    # manifest missing
+            @{ Family = 'MalformedFamily'; TaskId = 'Task'; Name = 'MalformedFamily'; Path = $null }                            # lookup fails
+        ) {
+            $entry = Get-PackagedEntry $Family $TaskId
+            $entry.Name | Should -BeExactly $Name
+            $entry.ExecutablePath | Should -Be $Path
+        }
+
+        It 'logs why details are missing, once per package' {
+            Should -Invoke Write-Verbose -ModuleName BloatKiller -Scope Context -Times 1 -Exactly -ParameterFilter { $Message -like "Package 'Contoso.Uninstalled_8fakepub01' is not installed*" }
+            Should -Invoke Write-Verbose -ModuleName BloatKiller -Scope Context -Times 1 -Exactly -ParameterFilter { $Message -like "Manifest not found: '*Fabrikam.FakeSync_2.0.0.0_x64__9fakepub02\AppxManifest.xml'*" }
+            Should -Invoke Write-Verbose -ModuleName BloatKiller -Scope Context -Times 1 -Exactly -ParameterFilter { $Message -like "Could not look up package 'MalformedFamily':*blocked by policy*" }
+        }
+
+        It 'looks each package up once, however many entries it has' {
+            Should -Invoke Get-BkPackage -ModuleName BloatKiller -Scope Context -Times 1 -Exactly -ParameterFilter { $FamilyName -eq 'Fabrikam.FakeSync_9fakepub02' }
         }
 
         It 'maps State <Case> to IsEnabled = <Expected>' -ForEach @(
@@ -327,12 +373,11 @@ Describe 'Get-BkStartup' {
             Should -Invoke Write-Verbose -ModuleName BloatKiller -Scope Context -Times 1 -Exactly -ParameterFilter { $Message -like "*\SyncLocked'*Access is denied*" }
         }
 
-        It 'is per user, 64-bit view, with no command, path or StartupApproved key' {
+        It 'is per user, 64-bit view, with no command line or StartupApproved key' {
             $entry = Get-PackagedEntry 'Contoso.FakeChat_8fakepub01' 'FakeChatStartup'
             $entry.Scope | Should -Be 'User'
             $entry.Is32Bit | Should -BeExactly $false
             $null -eq $entry.Command | Should -BeTrue
-            $entry.ExecutablePath | Should -BeNullOrEmpty
             $entry.Arguments | Should -BeNullOrEmpty
             $entry.IsQuoted | Should -BeNullOrEmpty    # quoting doesn't apply: there is no command line
             $entry.DisabledAt | Should -BeNullOrEmpty
@@ -340,6 +385,32 @@ Describe 'Get-BkStartup' {
         }
     }
 
+    Context 'packaged app: <Case>' -ForEach @(
+        @{ Case = 'display name cannot be resolved'; Family = 'Contoso.FakeNotes_8fakepub01'; TaskId = 'NotesStartup'; Name = 'Contoso.FakeNotes'; HasPath = $true; Log = 'Could not resolve display name*'; LogCount = 2
+            Setup = { Mock -CommandName Resolve-BkIndirectString -ModuleName BloatKiller -MockWith { $null } } }
+        @{ Case = 'resolving throws'; Family = 'Contoso.FakeNotes_8fakepub01'; TaskId = 'NotesStartup'; Name = 'Contoso.FakeNotes'; HasPath = $true; Log = 'Could not resolve display name*blocked*'; LogCount = 2
+            Setup = { Mock -CommandName Resolve-BkIndirectString -ModuleName BloatKiller -MockWith { throw 'Add-Type is blocked by policy.' } } }
+        @{ Case = 'manifest is not valid XML'; Family = 'Contoso.FakeChat_8fakepub01'; TaskId = 'FakeChatStartup'; Name = 'Contoso.FakeChat'; HasPath = $false; Log = "Manifest '*Contoso.FakeChat_1.2.3.0_x64__8fakepub01\AppxManifest.xml' is not valid XML*"; LogCount = 1
+            Setup = { Mock -CommandName Get-BkFileText -ModuleName BloatKiller -MockWith { '<Package><Applications>' } } }
+        @{ Case = 'manifest unreadable'; Family = 'Contoso.FakeChat_8fakepub01'; TaskId = 'FakeChatStartup'; Name = 'Contoso.FakeChat'; HasPath = $false; Log = "Could not read manifest '*Contoso.FakeChat_1.2.3.0_x64__8fakepub01\AppxManifest.xml'*Access is denied*"; LogCount = 1
+            Setup = { Mock -CommandName Get-BkFileText -ModuleName BloatKiller -MockWith { throw [System.UnauthorizedAccessException]::new('Access is denied.') } } }
+        @{ Case = 'task not declared in the manifest'; Family = 'Contoso.FakeChat_8fakepub01'; TaskId = 'FakeChatStartup'; Name = 'Contoso.FakeChat'; HasPath = $false; Log = "Startup task 'FakeChatStartup' is not declared in manifest*"; LogCount = 1
+            Setup = { Mock -CommandName Get-BkFileText -ModuleName BloatKiller -MockWith { $script:ManifestText['Notes'] } } }
+    ) {
+        BeforeAll {
+            & $Setup
+            $script:Entry = @(Invoke-Collector) | Where-Object Source -eq "$script:PackagedRoot\$Family\$TaskId"
+        }
+
+        It 'keeps the entry, named <Name>' {
+            $Entry.Name | Should -BeExactly $Name
+            [bool]$Entry.ExecutablePath | Should -Be $HasPath
+        }
+
+        It 'logs why' {
+            Should -Invoke Write-Verbose -ModuleName BloatKiller -Scope Context -Times $LogCount -Exactly -ParameterFilter { $Message -like $Log }
+        }
+    }
     Context 'no packaged-app key' {
         It 'lists no packaged entries and logs nothing about it' {
             Mock -CommandName Get-BkRegistryKey -ModuleName BloatKiller -MockWith {
@@ -371,10 +442,10 @@ Describe 'Get-BkStartup' {
                 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\fake32.exe'
                 "$HklmNt\Windows", 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows NT\CurrentVersion\Windows'
                 $PackagedRoot
-                foreach ($family in 'Contoso.FakeChat_8fakepub01', 'Contoso.FakeNotes_8fakepub01', 'Fabrikam.FakeSync_9fakepub02', 'Contoso.FakeLocked_8fakepub01', 'Contoso.NoStartup_8fakepub01', 'MalformedFamily') { "$PackagedRoot\$family" }
+                foreach ($family in 'Contoso.FakeChat_8fakepub01', 'Contoso.FakeNotes_8fakepub01', 'Fabrikam.FakeSync_9fakepub02', 'Contoso.FakeLocked_8fakepub01', 'Contoso.NoStartup_8fakepub01', 'Contoso.Uninstalled_8fakepub01', 'MalformedFamily') { "$PackagedRoot\$family" }
                 "$PackagedRoot\Contoso.FakeChat_8fakepub01\FakeChatStartup", "$PackagedRoot\Contoso.FakeChat_8fakepub01\Schemas", "$PackagedRoot\Contoso.FakeNotes_8fakepub01\NotesStartup"
                 foreach ($entry in 'SyncDisabled', 'SyncHugeState', 'SyncPolicyOff', 'SyncPolicyOn', 'SyncOddState', 'SyncTextState', 'SyncLocked') { "$PackagedRoot\Fabrikam.FakeSync_9fakepub02\$entry" }
-                "$PackagedRoot\Contoso.NoStartup_8fakepub01\PersistedStorageItemTable", "$PackagedRoot\MalformedFamily\Task"
+                "$PackagedRoot\Contoso.NoStartup_8fakepub01\PersistedStorageItemTable", "$PackagedRoot\Contoso.Uninstalled_8fakepub01\UninstalledStartup", "$PackagedRoot\MalformedFamily\Task"
             )
             $script:ReadPaths = [System.Collections.Generic.List[string]]::new()
             Mock -CommandName Get-BkRegistryKey -ModuleName BloatKiller -MockWith {

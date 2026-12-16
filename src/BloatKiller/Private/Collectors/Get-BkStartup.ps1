@@ -12,8 +12,10 @@ function Get-BkStartup {
           AppInit                   each DLL in AppInit_DLLs (IsEnabled follows
                                     LoadAppInit_DLLs only; Secure Boot also blocks them)
           PackagedApp               Store/MSIX apps' own startup tasks (current user);
-                                    IsEnabled from the task's State, Source is its key,
-                                    Name is the package name; no program path yet
+                                    IsEnabled from the task's State, Source is its key;
+                                    Name and ExecutablePath from the installed package's
+                                    manifest (else the package name, no path). Apps not
+                                    installed for this user are left out
 
         For Run and StartupFolder entries, IsEnabled comes from the matching
         StartupApproved key (the flag Task Manager sets); StartupApprovedPath
@@ -291,6 +293,82 @@ function Get-BkStartup {
     $packagedRoot = 'HKCU:\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData'
     $packagedEnabled = @{ 0 = $false; 1 = $false; 2 = $true; 3 = $false; 4 = $true }    # Disabled, DisabledByUser, Enabled, DisabledByPolicy, EnabledByPolicy
     $packagedWhere = @{ Location = 'PackagedApp'; Scope = 'User'; Is32Bit = $false; Source = $null; StartupApprovedPath = $null }
+
+    # Family -> what the installed package tells us, looked up once per family:
+    # $null = not installed (its entries are dropped); otherwise Package and
+    # Manifest, either of which is $null when it couldn't be had (logged).
+    $packageInfoByFamily = @{}
+    $packageInfoOf = {
+        param([string] $PackageFamily)
+        if (-not $packageInfoByFamily.ContainsKey($PackageFamily)) {
+            $info = [pscustomobject]@{ Package = $null; Manifest = $null; ManifestPath = $null }
+            try {
+                $info.Package = Get-BkPackage -FamilyName $PackageFamily
+                if ($null -eq $info.Package) {
+                    Write-Verbose "Package '$PackageFamily' is not installed for this user; its startup entries are skipped."
+                    $info = $null
+                }
+            } catch {
+                Write-Verbose "Could not look up package '$PackageFamily': $($_.Exception.Message)"
+            }
+            if ($null -ne $info -and $null -ne $info.Package) {
+                $info.ManifestPath = "$($info.Package.InstallPath.TrimEnd('\'))\AppxManifest.xml"
+                try {
+                    $info.Manifest = Get-BkFileText -Path $info.ManifestPath
+                    if ($null -eq $info.Manifest) {
+                        Write-Verbose "Manifest not found: '$($info.ManifestPath)'"
+                    }
+                } catch {
+                    Write-Verbose "Could not read manifest '$($info.ManifestPath)': $($_.Exception.Message)"
+                }
+            }
+            $packageInfoByFamily[$PackageFamily] = $info
+        }
+        $packageInfoByFamily[$PackageFamily]
+    }
+
+    # The task's program and display name from the manifest; each step that
+    # fails leaves the package name and no path (logged).
+    $packagedDetailsOf = {
+        param([psobject] $Info, [string] $TaskId, [string] $PackageName)
+        $details = [pscustomobject]@{ Name = $PackageName; ExecutablePath = $null }
+        if ($null -eq $Info.Manifest) {
+            return $details
+        }
+        try {
+            $parsed = ConvertFrom-BkStartupTaskManifest -Manifest $Info.Manifest -TaskId $TaskId -PackageName $PackageName -PackageFullName $Info.Package.FullName
+        } catch {
+            Write-Verbose "Manifest '$($Info.ManifestPath)' is not valid XML: $($_.Exception.Message)"
+            return $details
+        }
+        if ($null -eq $parsed) {
+            Write-Verbose "Startup task '$TaskId' is not declared in manifest '$($Info.ManifestPath)'"
+            return $details
+        }
+        if ($parsed.Executable) {
+            $details.ExecutablePath = "$($Info.Package.InstallPath.TrimEnd('\'))\$($parsed.Executable)"
+        }
+        foreach ($candidate in $parsed.DisplayNames) {
+            if (-not $candidate.StartsWith('@{')) {
+                $details.Name = $candidate
+                break
+            }
+            try {
+                $resolved = Resolve-BkIndirectString -Text $candidate
+                $reason = 'Windows could not find it'
+            } catch {
+                $resolved = $null
+                $reason = $_.Exception.Message
+            }
+            if ($resolved) {
+                $details.Name = $resolved
+                break
+            }
+            Write-Verbose "Could not resolve display name '$candidate': $reason"
+        }
+        $details
+    }
+
     $rootKey = Read-BkRegistryKey -Path $packagedRoot
     $packageFamilies = @()
     if ($null -ne $rootKey) {
@@ -308,6 +386,10 @@ function Get-BkStartup {
             if ($null -eq $taskKey -or -not $taskKey.Values.ContainsKey('State')) {
                 continue
             }
+            $info = & $packageInfoOf $packageFamily
+            if ($null -eq $info) {
+                continue    # not installed: a leftover key that nothing can start
+            }
             # A real State is a DWORD (Int32); Int64 is accepted too (test JSON in
             # PowerShell 7). Text, other types or a value outside 0-4 is unknown.
             $state = $taskKey.Values['State']
@@ -319,8 +401,9 @@ function Get-BkStartup {
             }
             $where = $packagedWhere.Clone()
             $where.Source = $source
+            $details = & $packagedDetailsOf $info $taskId $packageName
             # No command line ($newItem's [string] parameter would turn $null into '').
-            $item = & $newItem $where $packageName $null (& $asPath $null) (& $newFlag $isEnabled)
+            $item = & $newItem $where $details.Name $null (& $asPath $details.ExecutablePath) (& $newFlag $isEnabled)
             $item.Command = $null
             $item
         }
