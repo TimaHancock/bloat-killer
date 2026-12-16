@@ -1,7 +1,7 @@
 # PR 003 — Service collector
 
-**Status:** 🟡 Plan, awaiting review (no code written yet)
-**Branch:** `pr/003-service-collector`
+**Status:** 🟢 Plan self-reviewed (§11), being implemented
+**Branch:** `pr/003-service-collector`, merging into `epic/01-collectors`
 **Phase:** 1 (skeleton + collectors)
 **Goal:** A read-only snapshot of every Windows service. For each one it records what it is, how it starts, which account it runs as, which file actually runs (including the DLL inside a shared `svchost.exe`), and which services depend on it. Phase 4 needs that last part to warn before disabling anything.
 
@@ -189,8 +189,89 @@ Spot-check a few in `services.msc`. Pick any service and compare:
 3. **Per-user services:** list both the template and each user instance (as planned), or hide the template?
 
 ## 10. Review checklist
-- [ ] Data sources (§1) and the new registry adapter OK
-- [ ] `Split-BkCommandLine` rules (§2) OK, especially the unquoted-path rule
-- [ ] Output properties (§3) are the right set
-- [ ] Edge cases (§4) are complete
-- [ ] Questions in §9 answered
+- [x] Data sources (§1) and the new registry adapter OK
+- [x] `Split-BkCommandLine` rules (§2) OK, with the additions in §11
+- [x] Output properties (§3) are the right set
+- [x] Edge cases (§4) are complete, with the additions in §11
+- [x] Questions in §9 answered (see "Decisions made for you")
+
+---
+
+## 11. Plan review (self-review with `gstack-plan`, per docs/WORKFLOW.md)
+
+### Decisions made for you (reversible at the epic test)
+| Question (§9) | Decision | Why |
+|---|---|---|
+| 1. `Private/Helpers/` folder | **Yes** | `Split-BkCommandLine` is needed by PR 003, 004 and 005. Putting it in one collector's folder would invite a second copy |
+| 2. Exclude kernel drivers | **Excluded for this epic.** Making it a permanent §0 ground rule is **raised for you at the epic handoff** | Narrowing scope is safe to do now, but a permanent ground rule is your call (WORKFLOW: ground-rule changes go to you) |
+| 3. Per-user services | **List both** the template and each instance, with the instance flagged | Hiding the template would hide its start type, which controls whether new instances are created |
+
+### Scope challenge
+- **Already exists:** `Get-BkCimInstance` (PR 002) covers the CIM query, so no new CIM adapter is needed. Nothing covers the registry or command-line parsing.
+- **Minimum change:** every planned field earns its place. `DependentServices` is cheap and Phase 4 needs it. Per-user detection is a single rule. Nothing deferred.
+- **Complexity check:** 3 new functions (adapter, helper, collector), and 8 code, test and fixture files. That's over the skill's 8-file threshold, but the count follows the agreed one-function-per-file-plus-one-test convention rather than adding moving parts. Each function has a distinct caller (adapter → PR 004; helper → PR 004/005). **Kept as is.**
+- **Distribution:** not applicable (an internal function in a local module).
+
+### 1. Architecture
+**Data flow:**
+```
+Get-BkCimInstance Win32_Service ──► one row per service
+        │
+        ├─► Split-BkCommandLine(PathName) ──► ExecutablePath, Arguments, svchost -k group
+        │
+        ├─► Get-BkRegistryKey  ...\Services\<Name>             ──► DelayedAutostart, DependOnService, TriggerInfo?
+        └─► Get-BkRegistryKey  ...\Services\<Name>\Parameters  ──► ServiceDll   (svchost services only)
+                                   │
+        all services ──► reverse RequiredServices once (hashtable) ──► DependentServices
+```
+
+**Two shapes:**
+| | A (plan): generic `Get-BkRegistryKey -Path` returning plain data | B: service-specific `Get-BkServiceRegistryInfo -Name` returning the four fields |
+|---|---|---|
+| Depth per call | lower (the collector interprets the values) | higher |
+| Where the logic lives | collector, which tests exercise through fakes | inside the adapter, which tests **replace**, so the ServiceDll fallback and delayed rule would go untested |
+| Reuse | PR 004 Run keys use the same adapter | PR 004 needs a second registry adapter |
+
+**Pick: A.** Adapters must stay dumb so that all logic sits where the mocked tests reach it. The depth lives in `Get-BkService`, whose interface is one call with no parameters.
+
+**Red-flag screen:**
+| # | Flag | Finding | Fix |
+|---|---|---|---|
+| 2 | Information leakage | **Medium.** Two places normalise paths: `Split-BkCommandLine` expands `%VAR%` and `\SystemRoot\`, while `ServiceDll` relies on the registry API's own expansion (which skips values stored as plain `REG_SZ`) | Send `ServiceDll` through `Split-BkCommandLine` too, and add `.dll` to its extension list, so path normalisation lives in one place |
+| 6 | Two ways to do one task | None. The helper exists precisely to stop 004/005 from re-implementing parsing | — |
+| 8 | Hand-synced list | The test's expected property list duplicates the collector's | Kept on purpose: the test *is* the spec for the output shape |
+| 1, 3, 4, 5, 7 | — | None. `Get-BkCimInstance` forwards its arguments, but it's the agreed test seam (a fake is its second implementation) | — |
+
+**Security:** read-only. The adapter uses `Get-Item`, which opens keys for reading, and the collector never calls a writing cmdlet. There is no network access.
+
+**Realistic failure:** one service key denies read access. The plan already handles it per service. **Added:** the adapter's contract must tell *not found* (`$null`) apart from *access denied* (throws), so the collector can log the second case.
+
+### 2. Code quality
+| Severity | Finding | Change to plan |
+|---|---|---|
+| Medium | Unclosed quote, e.g. `"C:\Fake Dir\svc.exe -x`, is unspecified | Strip the lone quote and apply the unquoted rule. Add a test row |
+| Medium | `DelayedAutostart = 1` on a **Manual** service would wrongly become `AutomaticDelayed` | Apply delayed only when `StartMode` is `Auto`. Add a test |
+| Low | A `DependOnService` multi-string can contain empty entries | Filter out blanks |
+| Low | Per-user detection must not match a name like `Foo_1` unless the template `Foo` exists | Already in the plan. Keep its negative test |
+
+### 3. Tests
+| Severity | Finding | Change to plan |
+|---|---|---|
+| **High** | The planned env-var test would compute its expected value with `[Environment]::ExpandEnvironmentVariables`, the same call the code uses, so it would pass by construction (a tautological test) | The test sets its own variable (`$env:BK_TEST_ROOT = 'C:\FakeRoot'`) and asserts the literal `C:\FakeRoot\...`. For `\SystemRoot\` it temporarily sets `$env:SystemRoot` in the test process and restores it afterwards |
+| Medium | The adapter's not-found vs access-denied contract is untested | Adapter tests: missing key → `$null` (TestRegistry); `Get-Item` faked to throw access denied → the error propagates |
+| Medium | New edge cases need tests | Unclosed quote, `.dll` path, delayed+manual, blank dependency entries |
+
+Every other path in §7 already has a named test.
+
+### 4. Performance
+- One CIM query, then about 1 registry read per service plus 1 per svchost service. At roughly 250–400 services, expect under about 1 s, but the actual number is **unknown** until your run. Mocked tests can't measure it.
+- `DependentServices` is built with one pass into a hashtable, not a search per service (O(n), not O(n²)).
+- No loops over network calls, and no unbounded caches.
+
+### Revised build order
+1. `Split-BkCommandLine` and its table tests (including `.dll`, unclosed quote, independent env-var expectations)
+2. `Get-BkRegistryKey` and its contract tests (TestRegistry: not found → `$null`; access denied → throws)
+3. Fixtures, then `Get-BkService` and its tests (including the delayed+manual, blank-dependency and per-user negative cases)
+4. Gates (5.1 + 7 tests, lint, mutation check), then PR review
+
+**Not in scope:** unchanged from §6.

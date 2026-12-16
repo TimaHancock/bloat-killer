@@ -73,6 +73,7 @@ bloat_killer/
 │   ├─ Public/                     commands you type (Invoke-BloatScan, Get-BloatInfo, ...)
 │   ├─ Private/                    internal; never exported
 │   │   ├─ Adapters/               thin wrappers around every system call (what tests mock)
+│   │   ├─ Helpers/                pure functions shared by collectors (e.g. Split-BkCommandLine)
 │   │   ├─ Collectors/             read-only: Get-BkProcess, Get-BkService, Get-BkStartup, Get-BkScheduledTask
 │   │   ├─ Enrich/                 Get-BkFileInfo, Get-BkOrigin, Get-BkLineage, Get-BkNetwork,
 │   │   │                          Get-BkIndicators, Get-BkReputation (Defender + Sysinternals only)

@@ -1,0 +1,55 @@
+{
+  "_note": "Made-up registry data, keyed by path. FakeLockedSvc is handled by the test (it throws). FakeGhostSvc is deliberately absent.",
+  "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\FakeVendorUpdateSvc": {
+    "Values": { "DelayedAutostart": 1, "DependOnService": ["FakeBaseSvc", ""] },
+    "SubKeyNames": []
+  },
+  "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\FakeBaseSvc": {
+    "Values": {},
+    "SubKeyNames": []
+  },
+  "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\FakeSharedSvc": {
+    "Values": { "DelayedAutostart": 1 },
+    "SubKeyNames": ["Parameters", "TriggerInfo"]
+  },
+  "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\FakeSharedSvc\\Parameters": {
+    "Values": { "ServiceDll": "%BK_TEST_ROOT%\\System32\\fakeshared.dll" },
+    "SubKeyNames": []
+  },
+  "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\FakeLegacySharedSvc": {
+    "Values": { "ServiceDll": "C:\\Windows\\System32\\fakelegacy.dll" },
+    "SubKeyNames": []
+  },
+  "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\FakeToolsSvc": {
+    "Values": {},
+    "SubKeyNames": []
+  },
+  "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\FakeTelemetrySvc": {
+    "Values": { "DelayedAutostart": 1 },
+    "SubKeyNames": []
+  },
+  "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\FakeUserSvc": {
+    "Values": {},
+    "SubKeyNames": ["Parameters"]
+  },
+  "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\FakeUserSvc\\Parameters": {
+    "Values": { "ServiceDll": "C:\\Windows\\System32\\fakeuser.dll" },
+    "SubKeyNames": []
+  },
+  "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\FakeUserSvc_3f2a1": {
+    "Values": {},
+    "SubKeyNames": ["Parameters"]
+  },
+  "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\FakeUserSvc_3f2a1\\Parameters": {
+    "Values": { "ServiceDll": "C:\\Windows\\System32\\fakeuser.dll" },
+    "SubKeyNames": []
+  },
+  "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\FakeOrphan_1a": {
+    "Values": {},
+    "SubKeyNames": []
+  },
+  "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\FakeNoPathSvc": {
+    "Values": {},
+    "SubKeyNames": []
+  }
+}

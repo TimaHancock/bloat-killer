@@ -3,6 +3,14 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - Unreleased
+
+### Added
+- `Get-BkService` (private collector): read-only snapshot of every service, including delayed and trigger start, account, parsed binary path, svchost group and ServiceDll, per-user instances, and required/dependent services (PR 003).
+- `Get-BkRegistryKey` adapter (private, read-only): returns `$null` for a missing key and throws when a key can't be read.
+- `Split-BkCommandLine` helper (private, pure): splits command lines into executable path and arguments.
+- New folder `Private/Helpers/` for pure functions shared by collectors.
+
 ## [0.2.0] - Unreleased
 
 ### Added

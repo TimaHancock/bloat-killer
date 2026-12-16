@@ -1,0 +1,86 @@
+[
+  {
+    "_note": "Own process, quoted path with spaces, Automatic + DelayedAutostart, requires FakeBaseSvc",
+    "Name": "FakeVendorUpdateSvc", "DisplayName": "FakeVendor Update Service", "Description": "Keeps FakeVendor software up to date.",
+    "State": "Running", "StartMode": "Auto",
+    "PathName": "\"C:\\Program Files\\FakeVendor\\FakeVendorUpdateSvc.exe\" -run",
+    "ProcessId": 2140, "StartName": "LocalSystem", "AcceptStop": true
+  },
+  {
+    "_note": "Required by FakeVendorUpdateSvc, so it gets a DependentServices entry",
+    "Name": "FakeBaseSvc", "DisplayName": "FakeVendor Base Service", "Description": "Shared FakeVendor components.",
+    "State": "Running", "StartMode": "Auto",
+    "PathName": "C:\\FakeVendor\\FakeBase.exe",
+    "ProcessId": 2100, "StartName": "NT AUTHORITY\\LocalService", "AcceptStop": true
+  },
+  {
+    "_note": "svchost netsvcs, ServiceDll under Parameters with an unexpanded variable, Manual + trigger. DelayedAutostart=1 must NOT make a Manual service delayed",
+    "Name": "FakeSharedSvc", "DisplayName": "Fake Shared Service", "Description": "Runs inside svchost.",
+    "State": "Running", "StartMode": "Manual",
+    "PathName": "C:\\Windows\\system32\\svchost.exe -k netsvcs -p",
+    "ProcessId": 1100, "StartName": "LocalSystem", "AcceptStop": true
+  },
+  {
+    "_note": "svchost, ServiceDll on the service key itself (no Parameters key), stopped",
+    "Name": "FakeLegacySharedSvc", "DisplayName": "Fake Legacy Shared Service", "Description": null,
+    "State": "Stopped", "StartMode": "Manual",
+    "PathName": "C:\\Windows\\System32\\svchost.exe -k LocalService",
+    "ProcessId": 0, "StartName": "NT AUTHORITY\\LocalService", "AcceptStop": false
+  },
+  {
+    "_note": "Unquoted path with spaces",
+    "Name": "FakeToolsSvc", "DisplayName": "Fake Tools Service", "Description": "Fake tools.",
+    "State": "Running", "StartMode": "Auto",
+    "PathName": "C:\\Program Files\\Fake Tools\\FakeSvc.exe /bg",
+    "ProcessId": 3300, "StartName": "LocalSystem", "AcceptStop": true
+  },
+  {
+    "_note": "Disabled and stopped (DelayedAutostart=1 must not change Disabled)",
+    "Name": "FakeTelemetrySvc", "DisplayName": "Fake Telemetry", "Description": "Sends fake usage data.",
+    "State": "Stopped", "StartMode": "Disabled",
+    "PathName": "\"C:\\Program Files\\FakeVendor\\FakeTelemetry.exe\"",
+    "ProcessId": 0, "StartName": "LocalSystem", "AcceptStop": false
+  },
+  {
+    "_note": "Per-user template",
+    "Name": "FakeUserSvc", "DisplayName": "Fake User Service", "Description": "Per-user template.",
+    "State": "Stopped", "StartMode": "Manual",
+    "PathName": "C:\\Windows\\system32\\svchost.exe -k FakeUserGroup",
+    "ProcessId": 0, "StartName": "LocalSystem", "AcceptStop": false
+  },
+  {
+    "_note": "Per-user instance of FakeUserSvc",
+    "Name": "FakeUserSvc_3f2a1", "DisplayName": "Fake User Service_3f2a1", "Description": "Per-user instance.",
+    "State": "Running", "StartMode": "Auto",
+    "PathName": "C:\\Windows\\system32\\svchost.exe -k FakeUserGroup",
+    "ProcessId": 4500, "StartName": "LocalSystem", "AcceptStop": true
+  },
+  {
+    "_note": "Looks like an instance (hex suffix) but no template FakeOrphan exists: NOT per-user",
+    "Name": "FakeOrphan_1a", "DisplayName": "Fake Orphan", "Description": null,
+    "State": "Stopped", "StartMode": "Manual",
+    "PathName": "C:\\Fake\\orphan.exe",
+    "ProcessId": 0, "StartName": "LocalSystem", "AcceptStop": false
+  },
+  {
+    "_note": "Registry read throws access denied",
+    "Name": "FakeLockedSvc", "DisplayName": "Fake Locked Service", "Description": null,
+    "State": "Running", "StartMode": "Auto",
+    "PathName": "C:\\Fake\\locked.exe",
+    "ProcessId": 5000, "StartName": "LocalSystem", "AcceptStop": true
+  },
+  {
+    "_note": "No registry key at all",
+    "Name": "FakeGhostSvc", "DisplayName": "Fake Ghost Service", "Description": null,
+    "State": "Stopped", "StartMode": "Manual",
+    "PathName": "C:\\Fake\\ghost.exe",
+    "ProcessId": 0, "StartName": "LocalSystem", "AcceptStop": false
+  },
+  {
+    "_note": "Empty PathName, no account",
+    "Name": "FakeNoPathSvc", "DisplayName": "Fake No Path Service", "Description": null,
+    "State": "Stopped", "StartMode": "Manual",
+    "PathName": null,
+    "ProcessId": 0, "StartName": null, "AcceptStop": false
+  }
+]
