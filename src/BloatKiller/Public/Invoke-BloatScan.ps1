@@ -59,12 +59,6 @@ function Invoke-BloatScan {
             'Open "Windows PowerShell" or "PowerShell 7" (not the x86 version) and try again.')
     }
 
-    $isElevated = Test-BkIsElevated
-    if (-not $isElevated) {
-        Write-Warning ('Not running as administrator: some scheduled tasks, and the paths and command lines ' +
-            'of other users'' processes, will be missing. Run PowerShell as administrator for a full scan.')
-    }
-
     # Category -> collector. The result's property for each is named below.
     $collectors = [ordered]@{
         Process       = { Get-BkProcess -SampleSeconds $SampleSeconds }
@@ -74,6 +68,13 @@ function Invoke-BloatScan {
     }
     # In table order, each once, however -Category was typed.
     $requested = [string[]]@($collectors.Keys | Where-Object { $Category -contains $_ })
+
+    # Only the process and task collectors see less without admin rights.
+    $isElevated = Test-BkIsElevated
+    if (-not $isElevated -and ($requested -contains 'Process' -or $requested -contains 'ScheduledTask')) {
+        Write-Warning ('Not running as administrator: some scheduled tasks, and the paths and command lines ' +
+            'of other users'' processes, will be missing. Run PowerShell as administrator for a full scan.')
+    }
 
     $startedAt = Get-Date
     $found = @{}
@@ -95,7 +96,7 @@ function Invoke-BloatScan {
             }
         }
     } finally {
-        # Also runs on Ctrl+C, so no stale progress bar is left behind.
+        # Clears the progress bar even when a collector throws past its catch.
         Write-Progress -Activity 'BloatKiller scan' -Completed
     }
     $finishedAt = Get-Date
@@ -113,7 +114,8 @@ function Invoke-BloatScan {
     [pscustomobject]@{
         PSTypeName     = 'BloatKiller.ScanResult'
         StartedAt      = $startedAt
-        Duration       = $finishedAt - $startedAt
+        # In UTC, so a daylight-saving change mid-scan cannot skew it.
+        Duration       = $finishedAt.ToUniversalTime() - $startedAt.ToUniversalTime()
         ComputerName   = $env:COMPUTERNAME
         IsElevated     = $isElevated
         Categories     = $requested

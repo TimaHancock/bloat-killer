@@ -113,7 +113,7 @@ Describe 'Invoke-BloatScan' {
 
         It 'displays a summary with counts, not the lists' {
             $text = $Scan | Out-String
-            $text | Should -Match 'Duration\s*:\s*4\.5 s'
+            $text | Should -Match 'Duration\s*:\s*4[.,]5 s'
             $text | Should -Match 'Processes\s*:\s*2'
             $text | Should -Match 'Services\s*:\s*1'
             $text | Should -Match 'StartupItems\s*:\s*3'
@@ -177,6 +177,19 @@ Describe 'Invoke-BloatScan' {
             $scan = Invoke-BloatScan
             $scan.IsElevated | Should -BeFalse
             $scan.Services.Count | Should -Be 1
+            Should -Invoke Write-Warning -ModuleName BloatKiller -Times 1 -Exactly -ParameterFilter { $Message -like '*Not running as administrator*' }
+        }
+
+        It 'does not warn when only services and startup items are scanned, which admin rights do not change' {
+            Mock -CommandName Test-BkIsElevated -ModuleName BloatKiller -MockWith { $false }
+            $scan = Invoke-BloatScan -Category Service, Startup
+            $scan.IsElevated | Should -BeFalse
+            Should -Invoke Write-Warning -ModuleName BloatKiller -Times 0 -Exactly -ParameterFilter { $Message -like '*Not running as administrator*' }
+        }
+
+        It 'warns when only scheduled tasks are scanned' {
+            Mock -CommandName Test-BkIsElevated -ModuleName BloatKiller -MockWith { $false }
+            Invoke-BloatScan -Category ScheduledTask | Out-Null
             Should -Invoke Write-Warning -ModuleName BloatKiller -Times 1 -Exactly -ParameterFilter { $Message -like '*Not running as administrator*' }
         }
     }

@@ -77,7 +77,7 @@ New adapter **`Test-BkIsWow64`**: `$true` when the process is 32-bit on a 64-bit
 
 ## 5. Out of scope
 - Enrichment (signatures, publisher), indicators, verdicts and the HTML report: Phases 2–3.
-- Saving or reloading a scan (`Export-Clixml` already works on the result; a dedicated command can come with the report).
+- Saving or reloading a scan (`Export-Clixml` already works on the result: checked in review with a made-up result, where task triggers come back with their fields at the default depth; a dedicated command can come with the report).
 - Cross-referencing services to processes (CPU/memory per service): Phase 2, now that both are in one result.
 - Running collectors in parallel. At four collectors, sequential is simpler, and the process sample (1 s) dominates.
 

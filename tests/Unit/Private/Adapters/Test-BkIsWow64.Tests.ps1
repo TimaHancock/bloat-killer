@@ -16,4 +16,9 @@ Describe 'Test-BkIsWow64' {
     It 'returns a boolean' {
         InModuleScope BloatKiller { Test-BkIsWow64 } | Should -BeOfType [bool]
     }
+
+    # The test runners are 64-bit, which the guard must let through.
+    It 'returns false in a 64-bit process' -Skip:(-not [Environment]::Is64BitProcess) {
+        InModuleScope BloatKiller { Test-BkIsWow64 } | Should -BeFalse
+    }
 }
