@@ -28,7 +28,13 @@ function Initialize-BkNativeMethod {
     if ('BloatKiller.NativeMethods' -as [type]) {
         return
     }
-    Add-Type -ErrorAction Stop -TypeDefinition @'
+    # A blocked compile fails the same way every time: try once per session.
+    $previous = Get-Variable -Name 'BkNativeMethodError' -Scope Script -ErrorAction SilentlyContinue
+    if ($null -ne $previous) {
+        throw $previous.Value
+    }
+    try {
+        Add-Type -ErrorAction Stop -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -48,4 +54,8 @@ namespace BloatKiller
     }
 }
 '@
+    } catch {
+        $script:BkNativeMethodError = "Could not load the Windows API declarations (Add-Type): $($_.Exception.Message)"
+        throw $script:BkNativeMethodError
+    }
 }

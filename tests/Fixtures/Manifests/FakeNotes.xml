@@ -17,6 +17,9 @@
           <desktop:StartupTask TaskId="NotesSync" Enabled="true" DisplayName="ms-resource:Strings/SyncName" />
         </desktop:Extension>
         <desktop:Extension Category="windows.startupTask">
+          <desktop:StartupTask TaskId="NotesTriple" Enabled="true" DisplayName="ms-resource:///Strings/Triple" />
+        </desktop:Extension>
+        <desktop:Extension Category="windows.startupTask">
           <desktop:StartupTask TaskId="NotesFull" Enabled="true" DisplayName="ms-resource://Contoso.FakeNotesRes/Strings/Full" />
         </desktop:Extension>
       </Extensions>

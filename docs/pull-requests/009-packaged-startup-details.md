@@ -37,7 +37,7 @@ SystemAppData\<family>\<TaskId>  (PR 008)
 | `Get-BkFileText -Path` | **adapter** (new) | A file's text; `$null` if the file is missing; other errors thrown. Same contract as `Get-BkRegistryKey` |
 | `Resolve-BkIndirectString -Text` | **adapter** (new) | `SHLoadIndirectString`; `$null` when Windows can't resolve it |
 | `Initialize-BkNativeMethod` | adapter-private (new) | Compiles the three Windows API declarations once per session (`Add-Type`), shared by the two native adapters |
-| `ConvertFrom-BkStartupTaskManifest -Manifest -TaskId -PackageName -PackageFullName` | **helper** (new, no system access) | Parses the manifest XML, ignoring namespace prefixes (`uap5:` and `desktop:` both exist). Returns `{ Executable; DisplayName; DisplayNameIsResource }` or `$null` if the task isn't declared. Builds the full `@{FullName?ms-resource://...}` form for resource names |
+| `ConvertFrom-BkStartupTaskManifest -Manifest -TaskId -PackageName -PackageFullName` | **helper** (new, no system access) | Parses the manifest XML, ignoring namespace prefixes (`uap5:` and `desktop:` both exist). Returns `{ Executable; DisplayNames; UsesExternalLocation }` or `$null` if the task isn't declared. `DisplayNames` lists the candidates in order, each either literal or already in the full `@{FullName?ms-resource://...}` form (shape changed during implementation, §12) |
 
 ## 2. What the entry gets
 

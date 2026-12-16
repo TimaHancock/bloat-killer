@@ -9,7 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Packaged startup entries get the display name Task Manager shows and the program they run (`ExecutablePath`), from the installed package's manifest. New adapters `Get-BkPackage` (GetPackagesByPackageFamily, GetPackagePathByFullName), `Get-BkFileText` and `Resolve-BkIndirectString` (SHLoadIndirectString), sharing `Initialize-BkNativeMethod`; new helper `ConvertFrom-BkStartupTaskManifest` (PR 009).
 
 ### Changed
-- Packaged startup entries of apps not installed for the current user (leftover registry keys) are left out, with a verbose message. If any detail can't be read, the entry keeps the package name and no path, and `-Verbose` says why (PR 009).
+- Packaged startup entries of apps not installed for the current user (leftover registry keys) are left out, with a verbose message. If the package or its manifest can't be read, the entry keeps the package name and no path; if only the display name can't be resolved, the next name is used and the path kept; a sparse package (external location) gets no path. `-Verbose` says why each time (PR 009).
 
 ## [0.7.0] - Unreleased
 

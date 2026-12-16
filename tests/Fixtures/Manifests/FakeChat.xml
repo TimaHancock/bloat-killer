@@ -11,6 +11,7 @@
   </Properties>
   <Applications>
     <Application Id="App" Executable="FakeChat.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="Fake Chat App" Description="Made up" BackgroundColor="transparent" Square150x150Logo="a.png" Square44x44Logo="b.png" />
       <Extensions>
         <uap5:Extension Category="windows.startupTask" Executable="bin\FakeChatTray.exe" EntryPoint="Windows.FullTrustApplication">
           <uap5:StartupTask TaskId="FakeChatStartup" Enabled="true" DisplayName="Fake Chat" />

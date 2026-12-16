@@ -8,10 +8,13 @@ function ConvertFrom-BkStartupTaskManifest {
 
         The task is the StartupTask element (uap5: or desktop:; namespace prefixes
         are ignored) whose TaskId matches. Its program is the Executable of its
-        Extension, else of its Application, relative to the package folder.
+        Extension, else of its Application, relative to the package folder, or
+        to the app's own folder when UsesExternalLocation is true (a "sparse"
+        package that gives a desktop app an identity).
 
-        DisplayNames lists the names to try, in order: the task's DisplayName, then
-        the package's Properties/DisplayName. A resource name ("ms-resource:...")
+        DisplayNames lists the names to try, in order: the task's DisplayName, its
+        Application's VisualElements DisplayName, then the package's
+        Properties/DisplayName. A resource name ("ms-resource:...")
         is returned in the "@{<PackageFullName>?ms-resource://..." form that
         Resolve-BkIndirectString takes; a literal name is returned as written.
 
@@ -75,23 +78,41 @@ function ConvertFrom-BkStartupTaskManifest {
         return $null
     }
 
-    # Executable: the task's Extension, else the nearest Application above it.
-    $executable = $null
-    $node = $task.ParentNode
-    while ($node -is [System.Xml.XmlElement]) {
-        $value = $node.GetAttribute('Executable')
-        if ($value) {
-            $executable = $value.Replace('/', '\')
-            break
-        }
-        if ($node.LocalName -eq 'Application') {
-            break
-        }
-        $node = $node.ParentNode
+    # The Application the task belongs to (its Extension sits inside it).
+    $application = $task.ParentNode
+    while ($application -is [System.Xml.XmlElement] -and $application.LocalName -ne 'Application') {
+        $application = $application.ParentNode
+    }
+    if ($application -isnot [System.Xml.XmlElement]) {
+        $application = $null
     }
 
+    # Executable: the task's Extension, else its Application.
+    $executable = $task.ParentNode.GetAttribute('Executable')
+    if (-not $executable -and $null -ne $application) {
+        $executable = $application.GetAttribute('Executable')
+    }
+    if ($executable) {
+        $executable = $executable.Replace('/', '\')
+    } else {
+        $executable = $null
+    }
+
+    # Names to try: the task's, its app's tile name, the package's.
     $rawNames = @($task.GetAttribute('DisplayName'))
-    $packageDisplayName = $document.SelectSingleNode("/*[local-name()='Package']/*[local-name()='Properties']/*[local-name()='DisplayName']")
+    if ($null -ne $application) {
+        $visual = $application.SelectSingleNode("*[local-name()='VisualElements']")
+        if ($null -ne $visual) {
+            $rawNames += $visual.GetAttribute('DisplayName')
+        }
+    }
+    $properties = $document.SelectSingleNode("/*[local-name()='Package']/*[local-name()='Properties']")
+    $packageDisplayName = $null
+    $externalContent = $null
+    if ($null -ne $properties) {
+        $packageDisplayName = $properties.SelectSingleNode("*[local-name()='DisplayName']")
+        $externalContent = $properties.SelectSingleNode("*[local-name()='AllowExternalContent']")
+    }
     if ($null -ne $packageDisplayName) {
         $rawNames += $packageDisplayName.InnerText.Trim()
     }
@@ -106,7 +127,9 @@ function ConvertFrom-BkStartupTaskManifest {
             continue
         }
         $rest = $name.Substring('ms-resource:'.Length)
-        if ($rest.StartsWith('//')) {
+        if ($rest.StartsWith('///')) {
+            $uri = "ms-resource://$PackageName/$($rest.Substring(3))"    # empty authority: this package
+        } elseif ($rest.StartsWith('//')) {
             $uri = "ms-resource:$rest"
         } elseif ($rest.StartsWith('/')) {
             $uri = "ms-resource://$PackageName$rest"
@@ -119,8 +142,9 @@ function ConvertFrom-BkStartupTaskManifest {
     }
 
     [pscustomobject]@{
-        PSTypeName   = 'BloatKiller.StartupTaskManifest'
-        Executable   = $executable
-        DisplayNames = [string[]]@($names)
+        PSTypeName           = 'BloatKiller.StartupTaskManifest'
+        Executable           = $executable
+        DisplayNames         = [string[]]@($names)
+        UsesExternalLocation = ($null -ne $externalContent -and $externalContent.InnerText.Trim() -eq 'true')
     }
 }

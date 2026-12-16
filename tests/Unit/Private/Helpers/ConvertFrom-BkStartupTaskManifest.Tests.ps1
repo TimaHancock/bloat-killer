@@ -35,8 +35,12 @@ Describe 'ConvertFrom-BkStartupTaskManifest' {
             $Result.Executable | Should -Be 'bin\FakeChatTray.exe'
         }
 
-        It 'lists the task name, then the package name, as display-name candidates' {
-            $Result.DisplayNames | Should -Be @('Fake Chat', 'Fake Chat (package)')
+        It 'lists the task name, the app name, then the package name, as display-name candidates' {
+            $Result.DisplayNames | Should -Be @('Fake Chat', 'Fake Chat App', 'Fake Chat (package)')
+        }
+
+        It 'is not a sparse package' {
+            $Result.UsesExternalLocation | Should -BeExactly $false
         }
     }
 
@@ -49,8 +53,8 @@ Describe 'ConvertFrom-BkStartupTaskManifest' {
             $Result.Executable | Should -Be 'FakeChat.exe'
         }
 
-        It 'has only the package name as a candidate' {
-            $Result.DisplayNames | Should -Be @('Fake Chat (package)')
+        It 'starts with the app name, then the package name' {
+            $Result.DisplayNames | Should -Be @('Fake Chat App', 'Fake Chat (package)')
         }
     }
 
@@ -58,6 +62,7 @@ Describe 'ConvertFrom-BkStartupTaskManifest' {
         It 'turns <Raw> into <Expected>' -ForEach @(
             @{ TaskId = 'NotesStartup'; Raw = 'ms-resource:/Strings/StartupName'; Expected = '@{Contoso.FakeNotes_4.5.0.0_x64__8fakepub01?ms-resource://Contoso.FakeNotes/Strings/StartupName}' }
             @{ TaskId = 'NotesSync'; Raw = 'ms-resource:Strings/SyncName'; Expected = '@{Contoso.FakeNotes_4.5.0.0_x64__8fakepub01?ms-resource://Contoso.FakeNotes/Strings/SyncName}' }
+            @{ TaskId = 'NotesTriple'; Raw = 'ms-resource:///Strings/Triple'; Expected = '@{Contoso.FakeNotes_4.5.0.0_x64__8fakepub01?ms-resource://Contoso.FakeNotes/Strings/Triple}' }
             @{ TaskId = 'NotesFull'; Raw = 'ms-resource://Contoso.FakeNotesRes/Strings/Full'; Expected = '@{Contoso.FakeNotes_4.5.0.0_x64__8fakepub01?ms-resource://Contoso.FakeNotesRes/Strings/Full}' }
         ) {
             $result = Invoke-Parse $Notes $TaskId 'Contoso.FakeNotes' 'Contoso.FakeNotes_4.5.0.0_x64__8fakepub01'
@@ -71,6 +76,13 @@ Describe 'ConvertFrom-BkStartupTaskManifest' {
 
         It 'normalises forward slashes in the application executable' {
             (Invoke-Parse $Notes 'NotesStartup' 'Contoso.FakeNotes' 'Contoso.FakeNotes_4.5.0.0_x64__8fakepub01').Executable | Should -Be 'app\FakeNotes.exe'
+        }
+    }
+
+    Context 'sparse package (external location)' {
+        It 'says so, so the caller does not join the path to the package folder' {
+            $sparse = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\..\..\Fixtures\Manifests\FakeSparse.xml') -Raw
+            (Invoke-Parse $sparse 'FakeChatStartup' 'Contoso.FakeChat' 'Contoso.FakeChat_1.2.3.0_x64__8fakepub01').UsesExternalLocation | Should -BeExactly $true
         }
     }
 

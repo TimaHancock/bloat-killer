@@ -41,7 +41,8 @@ BeforeAll {
     $manifests = Join-Path -Path $fixtures -ChildPath 'Manifests'
     $script:ManifestText = @{
         Chat  = Get-Content -LiteralPath (Join-Path $manifests 'FakeChat.xml') -Raw
-        Notes = Get-Content -LiteralPath (Join-Path $manifests 'FakeNotes.xml') -Raw
+        Notes  = Get-Content -LiteralPath (Join-Path $manifests 'FakeNotes.xml') -Raw
+        Sparse = Get-Content -LiteralPath (Join-Path $manifests 'FakeSparse.xml') -Raw
     }
     $apps = 'C:\Program Files\WindowsApps'
     $script:PackageByFamily = @{
@@ -390,10 +391,14 @@ Describe 'Get-BkStartup' {
             Setup = { Mock -CommandName Resolve-BkIndirectString -ModuleName BloatKiller -MockWith { $null } } }
         @{ Case = 'resolving throws'; Family = 'Contoso.FakeNotes_8fakepub01'; TaskId = 'NotesStartup'; Name = 'Contoso.FakeNotes'; HasPath = $true; Log = 'Could not resolve display name*blocked*'; LogCount = 2
             Setup = { Mock -CommandName Resolve-BkIndirectString -ModuleName BloatKiller -MockWith { throw 'Add-Type is blocked by policy.' } } }
-        @{ Case = 'manifest is not valid XML'; Family = 'Contoso.FakeChat_8fakepub01'; TaskId = 'FakeChatStartup'; Name = 'Contoso.FakeChat'; HasPath = $false; Log = "Manifest '*Contoso.FakeChat_1.2.3.0_x64__8fakepub01\AppxManifest.xml' is not valid XML*"; LogCount = 1
+        @{ Case = 'manifest is not valid XML'; Family = 'Contoso.FakeChat_8fakepub01'; TaskId = 'FakeChatStartup'; Name = 'Contoso.FakeChat'; HasPath = $false; Log = "Manifest '*Contoso.FakeChat_1.2.3.0_x64__8fakepub01\AppxManifest.xml' could not be parsed*"; LogCount = 1
             Setup = { Mock -CommandName Get-BkFileText -ModuleName BloatKiller -MockWith { '<Package><Applications>' } } }
         @{ Case = 'manifest unreadable'; Family = 'Contoso.FakeChat_8fakepub01'; TaskId = 'FakeChatStartup'; Name = 'Contoso.FakeChat'; HasPath = $false; Log = "Could not read manifest '*Contoso.FakeChat_1.2.3.0_x64__8fakepub01\AppxManifest.xml'*Access is denied*"; LogCount = 1
             Setup = { Mock -CommandName Get-BkFileText -ModuleName BloatKiller -MockWith { throw [System.UnauthorizedAccessException]::new('Access is denied.') } } }
+        @{ Case = 'manifest is empty'; Family = 'Contoso.FakeChat_8fakepub01'; TaskId = 'FakeChatStartup'; Name = 'Contoso.FakeChat'; HasPath = $false; Log = "Manifest is empty: '*Contoso.FakeChat_1.2.3.0_x64__8fakepub01\AppxManifest.xml'"; LogCount = 1
+            Setup = { Mock -CommandName Get-BkFileText -ModuleName BloatKiller -MockWith { '' } } }
+        @{ Case = 'sparse package'; Family = 'Contoso.FakeChat_8fakepub01'; TaskId = 'FakeChatStartup'; Name = 'Fake Chat'; HasPath = $false; Log = "Startup task 'FakeChatStartup' runs from outside its package*"; LogCount = 1
+            Setup = { Mock -CommandName Get-BkFileText -ModuleName BloatKiller -MockWith { $script:ManifestText['Sparse'] } } }
         @{ Case = 'task not declared in the manifest'; Family = 'Contoso.FakeChat_8fakepub01'; TaskId = 'FakeChatStartup'; Name = 'Contoso.FakeChat'; HasPath = $false; Log = "Startup task 'FakeChatStartup' is not declared in manifest*"; LogCount = 1
             Setup = { Mock -CommandName Get-BkFileText -ModuleName BloatKiller -MockWith { $script:ManifestText['Notes'] } } }
     ) {

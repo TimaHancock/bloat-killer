@@ -21,7 +21,9 @@ function Get-BkStartup {
         StartupApproved key (the flag Task Manager sets); StartupApprovedPath
         names that key so Phase 4 can write to it; if that key can't be read,
         IsEnabled is $null (unknown). An entry is identified by Source + Name +
-        Command: list values (Userinit, Shell, AppInit_DLLs) share one Name.
+        Command: list values (Userinit, Shell, AppInit_DLLs) share one Name. A
+        PackagedApp entry is identified by Source alone: its Name is a display
+        name, which changes with the display language.
 
         A location that can't be read is skipped with a Write-Verbose message;
         a missing one is skipped silently. A command value that isn't text can't be run
@@ -317,6 +319,9 @@ function Get-BkStartup {
                     $info.Manifest = Get-BkFileText -Path $info.ManifestPath
                     if ($null -eq $info.Manifest) {
                         Write-Verbose "Manifest not found: '$($info.ManifestPath)'"
+                    } elseif ($info.Manifest.Trim().Length -eq 0) {
+                        Write-Verbose "Manifest is empty: '$($info.ManifestPath)'"
+                        $info.Manifest = $null
                     }
                 } catch {
                     Write-Verbose "Could not read manifest '$($info.ManifestPath)': $($_.Exception.Message)"
@@ -338,14 +343,18 @@ function Get-BkStartup {
         try {
             $parsed = ConvertFrom-BkStartupTaskManifest -Manifest $Info.Manifest -TaskId $TaskId -PackageName $PackageName -PackageFullName $Info.Package.FullName
         } catch {
-            Write-Verbose "Manifest '$($Info.ManifestPath)' is not valid XML: $($_.Exception.Message)"
+            Write-Verbose "Manifest '$($Info.ManifestPath)' could not be parsed: $($_.Exception.Message)"
             return $details
         }
         if ($null -eq $parsed) {
             Write-Verbose "Startup task '$TaskId' is not declared in manifest '$($Info.ManifestPath)'"
             return $details
         }
-        if ($parsed.Executable) {
+        if ($parsed.UsesExternalLocation) {
+            # A sparse package: the program sits in the app's own folder, which
+            # the package folder doesn't tell us. Better no path than a wrong one.
+            Write-Verbose "Startup task '$TaskId' runs from outside its package (external location); program path unknown."
+        } elseif ($parsed.Executable) {
             $details.ExecutablePath = "$($Info.Package.InstallPath.TrimEnd('\'))\$($parsed.Executable)"
         }
         foreach ($candidate in $parsed.DisplayNames) {
