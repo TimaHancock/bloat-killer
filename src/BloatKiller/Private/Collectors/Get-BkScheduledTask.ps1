@@ -23,6 +23,8 @@ function Get-BkScheduledTask {
 
         A task whose data can't be read is skipped with a Write-Verbose
         message naming it, so one damaged task doesn't stop the scan.
+        -Verbose also shows how long the Windows query took and how long
+        reading the tasks took, to tell which part of a slow scan to fix.
         Without elevation Windows returns only the tasks this user may see.
         Nothing is changed.
 
@@ -52,11 +54,13 @@ function Get-BkScheduledTask {
     # Variables that resolve against the scanning user's profile.
     $perUserVariable = '%(USERPROFILE|LOCALAPPDATA|APPDATA|TEMP|TMP|HOMEDRIVE|HOMEPATH|USERNAME|ONEDRIVE)%'
 
+    $watch = [Diagnostics.Stopwatch]::StartNew()
     try {
         $tasks = @(Get-BkCimInstance -ClassName 'MSFT_ScheduledTask' -Namespace 'Root/Microsoft/Windows/TaskScheduler')
     } catch {
         throw "Could not query scheduled tasks: $($_.Exception.Message)"
     }
+    $querySeconds = $watch.Elapsed.TotalSeconds
 
     # --- Small local helpers -------------------------------------------------
 
@@ -260,4 +264,5 @@ function Get-BkScheduledTask {
             Write-Verbose "Skipped task '$($task.TaskPath)$($task.TaskName)': $($_.Exception.Message)"
         }
     }
+    Write-Verbose ('Scheduled tasks: the Windows query took {0:N1} s; reading {1} tasks took {2:N1} s' -f $querySeconds, $tasks.Count, ($watch.Elapsed.TotalSeconds - $querySeconds))
 }
