@@ -30,6 +30,9 @@
   "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce": {
     "Values": { "FakeOnce": "C:\\Fake\\once.exe --finish" }
   },
+  "HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\RunOnce": {
+    "Values": { "FakeOnce32": "C:\\Fake\\once32.exe" }
+  },
   "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\Explorer\\Run": {
     "Values": { "FakePolicy": "C:\\Fake\\policy.exe" }
   },
@@ -43,8 +46,20 @@
       "AutoRestartShell": 1
     }
   },
+  "HKCU:\\Software\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon": {
+    "Values": { "Shell": "C:\\Fake\\usershell.exe" }
+  },
   "HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options": {
-    "SubKeyNames": ["fakeapp.exe", "fakecompat.exe"]
+    "SubKeyNames": ["fakeapp.exe", "fakecompat.exe", "fakedword.exe"]
+  },
+  "HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\fakedword.exe": {
+    "Values": { "Debugger": 1 }
+  },
+  "HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options": {
+    "SubKeyNames": ["fake32.exe"]
+  },
+  "HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\fake32.exe": {
+    "Values": { "Debugger": "C:\\Fake\\hijack32.exe" }
   },
   "HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\fakeapp.exe": {
     "Values": { "Debugger": "C:\\Fake\\hijack.exe --wrap" }
@@ -53,7 +68,7 @@
     "Values": { "DisableHeapLookaside": 1 }
   },
   "HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Windows": {
-    "Values": { "AppInit_DLLs": "C:\\Fake\\one.dll, %BK_TEST_ROOT%\\two.dll", "LoadAppInit_DLLs": "yes" }
+    "Values": { "AppInit_DLLs": "C:\\Fake\\one.dll, %BK_TEST_ROOT%\\two.dll", "LoadAppInit_DLLs": 0 }
   },
   "HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows NT\\CurrentVersion\\Windows": {
     "Values": { "AppInit_DLLs": "C:\\Fake\\wow32.dll", "LoadAppInit_DLLs": 1 }

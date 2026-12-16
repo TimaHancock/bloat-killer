@@ -19,6 +19,13 @@ function ConvertFrom-BkRegistryFixture {
 
     .PARAMETER Path
         The fixture file.
+
+    .OUTPUTS
+        Hashtable: registry path -> object with Path, Values (hashtable) and SubKeyNames.
+
+    .EXAMPLE
+        $registryByPath = ConvertFrom-BkRegistryFixture -Path (Join-Path $fixtures 'StartupRegistry.json')
+        Mock Get-BkRegistryKey -ModuleName BloatKiller -MockWith { $registryByPath[$Path] }
     #>
     [CmdletBinding()]
     [OutputType([hashtable])]

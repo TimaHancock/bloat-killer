@@ -1,6 +1,6 @@
 # PR 004 — Startup collector
 
-**Status:** 🟢 Implemented; PR review in progress (§12)
+**Status:** 🟢 Implemented and PR-reviewed (§12); merging into `epic/01-collectors`. You test it at the Epic 01 handoff
 **Branch:** `pr/004-startup-collector`, merging into `epic/01-collectors`
 **Phase:** 1 (skeleton + collectors)
 **Goal:** A read-only list of everything set to start when Windows boots or you sign in, outside services and scheduled tasks. For each entry: where it is set up, what actually runs, and whether it is currently enabled. Task Manager's Startup tab shows only part of this. Phase 3 needs the unusual spots (Winlogon, IFEO, AppInit) to flag possible malware. Phase 4 needs the enabled flag to disable entries the same way Task Manager does.
@@ -131,6 +131,8 @@ Because the format is unofficial, your epic test (§8) compares the result with 
 | IFEO `fakeapp.exe` with `Debugger`; `fakecompat.exe` without | only the first is listed |
 | `AppInit_DLLs` with two DLLs, `LoadAppInit_DLLs` = 0 | two entries, both disabled |
 | a locked key (`HKCU:\...\Policies\Explorer\Run`) | access denied; the scan goes on |
+| `FakeOnce32`, per-user Winlogon `Shell`, 32-bit IFEO `fake32.exe` | the remaining §1 rows (added in §12) |
+| `FakeDword` (Run), IFEO `fakedword.exe` with a DWORD `Debugger` | values that aren't text are skipped (added in §12) |
 | Startup folders (inline in the test) | a shortcut, a disabled shortcut, a `.bat`, `desktop.ini`, an unreadable shortcut |
 
 ---
@@ -275,3 +277,46 @@ Mutation list (§7), plus: the `StartupApprovedPath` mapping, and case-insensiti
 5. Gates (5.1 + 7 tests, lint, mutation check), then PR review
 
 **Not in scope:** unchanged from §6.
+
+---
+
+## 12. PR review (self-review, per docs/WORKFLOW.md)
+
+Three passes ran on the code: the built-in `code-review`, then `standards-spec-review` (two fresh reviewers, one against the coding standards, one against this plan), then mutation checks. None of them ran anything against your machine.
+
+### What the reviews changed
+| # | Found by | Problem | Fix |
+|---|---|---|---|
+| 1 | code-review | Winlogon `Shell` wasn't split on commas, so `explorer.exe, C:\evil.exe` hid the second program inside one odd path | `Shell` is split like `Userinit` (MITRE ATT&CK T1547.004 documents both as comma lists) |
+| 2 | code-review | `Source` + `Name` didn't identify list items (two `Userinit` items, several AppInit DLLs) | Identity is `Source` + `Name` + `Command` (§3) |
+| 3 | code-review | An unreadable `StartupApproved` key made disabled entries look enabled | Those entries get `IsEnabled = $null` (unknown) and a verbose message |
+| 4 | code-review | A non-numeric `LoadAppInit_DLLs` would stop the whole scan | Read with `-as [int]`; anything not 1 counts as off |
+| 5 | code-review, spec review | A DWORD (or other non-text value) became a fake entry like `Command = "1"`, first in Run keys, then (spec review) in Winlogon, IFEO and AppInit too | One local helper, `$textOf`, skips non-text values everywhere with a verbose message |
+| 6 | code-review | The shortcut COM object wasn't released | Released in `finally` |
+| 7 | code-review | AppInit `IsEnabled` ignores Secure Boot | Documented (§6); Phase 3 can weigh it |
+| 8 | spec review | Some §1 rows never produced an entry in tests (per-user Winlogon, 32-bit RunOnce and IFEO), `LoadAppInit_DLLs = 0` wasn't tested, nor `ProgramData` unset, nor `StartupApprovedPath = $null` for Winlogon/IFEO/AppInit | Fixture rows and tests added for each |
+| 9 | standards review | The shared loader's help lacked `.OUTPUTS` and `.EXAMPLE` | Added |
+| 10 | standards review | Unclear names (`$machine`, `$enabled`, the `Approved` key) and untyped local helpers | Renamed (`$hklmCv`, `$flagEnabled`, `StartupApprovedPath`); helper parameters typed; the flag object is tagged `BloatKiller.StartupFlag` |
+
+### Judgement calls kept as they are
+- **Two registry-read helpers** (`$readKey`, `$readFlags`) look alike, but differ on purpose: an unreadable flag key must become "unknown", while an unreadable location is simply skipped.
+- **One function with five sections** (about 280 lines). It matches `Get-BkService`'s numbered-section style. If Phase 4 or a new location makes it grow, each section can become its own private function.
+- **Two tests check calls rather than output** (exact registry keys read, the two folders listed). They prove the read-only, fixed scope; a comment in the test says so.
+- **Environment variables** for the Startup folders are read directly, as `ConvertTo-BkExpandedPath` already does (§11 decision 3).
+
+### Checks
+- **Tests:** all pass on PowerShell 7.7.1 and 5.1 (Pester 5.7.1). The Get-BkService suite passes unchanged (32 tests) on the shared loader.
+- **Lint:** no findings.
+- **Mutation checks**, each caught by at least one failing test:
+  - even/odd flag rule flipped
+  - `Run32` mapped to `Run`
+  - IFEO `Debugger` filter removed
+  - `desktop.ini` not skipped
+  - case-sensitive flag lookup
+  - shortcut failure logged every time
+  - `Userinit`, then `Shell`, not split
+  - AppInit flag ignored
+  - unreadable flags treated as enabled
+  - non-text values kept
+  - hard `[int]` cast on `LoadAppInit_DLLs`
+- **Not verified:** anything on your real machine, including the unofficial `StartupApproved` format. That is your Epic 01 test (§8).

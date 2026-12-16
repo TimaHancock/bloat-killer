@@ -89,7 +89,7 @@ Describe 'Get-BkStartup' {
         }
 
         It 'returns one object per startup entry' {
-            $Result.Count | Should -Be 19
+            $Result.Count | Should -Be 22
         }
 
         It 'lists each location with the right Location, Scope and Is32Bit' {
@@ -98,14 +98,17 @@ Describe 'Get-BkStartup' {
                 'AppInit, Machine, False=2'
                 'AppInit, Machine, True=1'
                 'IFEO, Machine, False=1'
+                'IFEO, Machine, True=1'
                 'PolicyRun, Machine, False=1'
                 'Run, Machine, False=1'
                 'Run, Machine, True=1'
                 'Run, User, False=2'
+                'RunOnce, Machine, True=1'
                 'RunOnce, User, False=1'
                 'StartupFolder, Machine, False=2'
                 'StartupFolder, User, False=3'
                 'Winlogon, Machine, False=4'
+                'Winlogon, User, False=1'
             )
         }
 
@@ -202,6 +205,7 @@ Describe 'Get-BkStartup' {
                 'Shell: C:\Fake\evil.exe'
                 'Userinit: C:\Windows\system32\userinit.exe'
                 'Userinit: C:\Fake\extra.exe'
+                'Shell: C:\Fake\usershell.exe'
             )
             $winlogon[0].Source | Should -Be "$HklmNt\Winlogon"
         }
@@ -211,9 +215,27 @@ Describe 'Get-BkStartup' {
             $entry.ExecutablePath | Should -Be 'C:\Fake\hijack.exe'
             $entry.Arguments | Should -Be '--wrap'
             Get-Entry "$Ifeo\fakecompat.exe" 'fakecompat.exe' | Should -BeNullOrEmpty
+            $entry32 = Get-Entry 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\fake32.exe' 'fake32.exe'
+            $entry32.ExecutablePath | Should -Be 'C:\Fake\hijack32.exe'
+            $entry32.Is32Bit | Should -BeTrue
         }
 
-        It 'lists each AppInit DLL, enabled only when LoadAppInit_DLLs is 1 (a non-number counts as off)' {
+        It 'skips non-text values in every location, saying why' {
+            Get-Entry "$Ifeo\fakedword.exe" 'fakedword.exe' | Should -BeNullOrEmpty
+            foreach ($valueName in 'FakeDword', 'Debugger') {
+                Should -Invoke Write-Verbose -ModuleName BloatKiller -Scope Context -Times 1 -Exactly -ParameterFilter {
+                    $Message -like "Skipped value '$valueName'*not a text value*"
+                }
+            }
+        }
+
+        It 'has no flag key for Winlogon, IFEO and AppInit entries' {
+            $entries = @($Result | Where-Object Location -in 'Winlogon', 'IFEO', 'AppInit')
+            $entries.Count | Should -Be 10    # Winlogon 5, IFEO 2, AppInit 3
+            $entries | ForEach-Object { $_.StartupApprovedPath | Should -BeNullOrEmpty }
+        }
+
+        It 'lists each AppInit DLL, enabled only when LoadAppInit_DLLs is 1' {
             $appInit = @($Result | Where-Object Location -eq 'AppInit')
             ($appInit | ForEach-Object { '{0} {1}' -f $_.ExecutablePath, $_.IsEnabled }) | Should -Be @(
                 'C:\Fake\one.dll False'
@@ -251,6 +273,8 @@ Describe 'Get-BkStartup' {
     }
 
     Context 'registry reads' {
+        # These two check calls rather than output on purpose: they prove the
+        # collector reads only the planned locations (read-only, fixed scope).
         It 'reads exactly the expected registry keys' {
             $expected = @(
                 "$HklmCv\Run", "$HklmCv\Explorer\StartupApproved\Run"
@@ -260,8 +284,9 @@ Describe 'Get-BkStartup' {
                 "$HklmCv\Policies\Explorer\Run", "$HkcuCv\Policies\Explorer\Run"
                 "$HklmCv\Explorer\StartupApproved\StartupFolder", "$HkcuCv\Explorer\StartupApproved\StartupFolder"
                 "$HklmNt\Winlogon", 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Winlogon'
-                $Ifeo, "$Ifeo\fakeapp.exe", "$Ifeo\fakecompat.exe"
+                $Ifeo, "$Ifeo\fakeapp.exe", "$Ifeo\fakecompat.exe", "$Ifeo\fakedword.exe"
                 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows NT\CurrentVersion\Image File Execution Options'
+                'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\fake32.exe'
                 "$HklmNt\Windows", 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows NT\CurrentVersion\Windows'
             )
             $script:ReadPaths = [System.Collections.Generic.List[string]]::new()
@@ -319,19 +344,41 @@ Describe 'Get-BkStartup' {
         }
     }
 
-    Context 'APPDATA not set' {
+    Context '<Variable> not set' -ForEach @(
+        @{ Variable = 'APPDATA'; Value = 'C:\FakeAppData'; Skipped = 'User'; Kept = 'Machine'; KeptCount = 2 }
+        @{ Variable = 'ProgramData'; Value = 'C:\FakeProgramData'; Skipped = 'Machine'; Kept = 'User'; KeptCount = 3 }
+    ) {
         BeforeAll {
-            Remove-Item -Path Env:\APPDATA
+            Remove-Item -Path "Env:\$Variable"
             $script:Result = @(Invoke-Collector)
         }
 
         AfterAll {
-            $env:APPDATA = 'C:\FakeAppData'
+            Set-Item -Path "Env:\$Variable" -Value $Value
         }
 
-        It 'skips the user Startup folder and still lists the rest' {
-            @($Result | Where-Object { $_.Location -eq 'StartupFolder' -and $_.Scope -eq 'User' }).Count | Should -Be 0
-            @($Result | Where-Object { $_.Location -eq 'StartupFolder' -and $_.Scope -eq 'Machine' }).Count | Should -Be 2
+        It 'skips that Startup folder and still lists the other' {
+            @($Result | Where-Object { $_.Location -eq 'StartupFolder' -and $_.Scope -eq $Skipped }).Count | Should -Be 0
+            @($Result | Where-Object { $_.Location -eq 'StartupFolder' -and $_.Scope -eq $Kept }).Count | Should -Be $KeptCount
+        }
+    }
+
+    Context 'LoadAppInit_DLLs not a number' {
+        BeforeAll {
+            Mock -CommandName Get-BkRegistryKey -ModuleName BloatKiller -MockWith {
+                if ($Path -eq 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Windows') {
+                    return [pscustomobject]@{ Path = $Path; Values = @{ AppInit_DLLs = 'C:\Fake\one.dll'; LoadAppInit_DLLs = 'yes' }; SubKeyNames = @() }
+                }
+                $script:RegistryByPath[$Path]
+            }
+            $script:Result = @(Invoke-Collector)
+        }
+
+        It 'treats it as off and carries on' {
+            $entry = Get-Entry 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Windows' 'AppInit_DLLs'
+            $entry.ExecutablePath | Should -Be 'C:\Fake\one.dll'
+            $entry.IsEnabled | Should -BeFalse
+            @($Result | Where-Object Location -eq 'AppInit').Count | Should -Be 2
         }
     }
 }

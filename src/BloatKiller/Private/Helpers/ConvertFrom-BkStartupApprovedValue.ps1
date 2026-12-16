@@ -18,7 +18,7 @@ function ConvertFrom-BkStartupApprovedValue {
         The raw value. Null or empty means there is no flag.
 
     .OUTPUTS
-        PSCustomObject with IsEnabled (bool) and DisabledAt (local datetime or $null).
+        BloatKiller.StartupFlag (IsEnabled: bool; DisabledAt: local datetime or $null)
 
     .EXAMPLE
         ConvertFrom-BkStartupApprovedValue -Data ([byte[]](3,0,0,0, 0,0x1C,0xAA,0xF9,0x5D,0xA9,0xDC,1))
@@ -26,7 +26,7 @@ function ConvertFrom-BkStartupApprovedValue {
         IsEnabled is $false and DisabledAt is 1 March 2026, 09:30 UTC in local time.
     #>
     [CmdletBinding()]
-    [OutputType([pscustomobject])]
+    [OutputType('BloatKiller.StartupFlag')]
     param(
         [Parameter(Position = 0)]
         [AllowNull()]
@@ -54,6 +54,7 @@ function ConvertFrom-BkStartupApprovedValue {
     }
 
     [pscustomobject]@{
+        PSTypeName = 'BloatKiller.StartupFlag'
         IsEnabled  = $isEnabled
         DisabledAt = $disabledAt
     }
