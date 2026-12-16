@@ -11,11 +11,18 @@ function Get-BkScheduledTask {
             (MSFT_TaskLogonTrigger -> AtLogon); a repetition such as PT1H
             becomes a [timespan].
           - Each Exec action's program is normalised (quotes removed,
-            %VARIABLES% expanded). Command shows Execute and Arguments as
-            stored; trust ExecutablePath, not Command.
-          - Each COM handler action's DLL is looked up under
-            HKLM:\SOFTWARE\Classes\CLSID (once per class ID).
+            %VARIABLES% expanded). Per-user variables (%LOCALAPPDATA% and so
+            on) are expanded only for tasks that run as the current user;
+            otherwise they would point into the wrong profile, so they are
+            left as written. A bare name such as powershell.exe stays bare.
+            Command shows Execute and Arguments as stored; trust
+            ExecutablePath, not Command.
+          - Each COM handler action's server is looked up under
+            HKLM:\SOFTWARE\Classes\CLSID (InprocServer32, else
+            LocalServer32), once per class ID.
 
+        A task whose data can't be read is skipped with a Write-Verbose
+        message naming it, so one damaged task doesn't stop the scan.
         Without elevation Windows returns only the tasks this user may see.
         Nothing is changed.
 
@@ -42,6 +49,8 @@ function Get-BkScheduledTask {
         MSFT_TaskSessionStateChangeTrigger = 'OnSessionChange'
         MSFT_TaskRegistrationTrigger       = 'OnRegistration'
     }
+    # Variables that resolve against the scanning user's profile.
+    $perUserVariable = '%(USERPROFILE|LOCALAPPDATA|APPDATA|TEMP|TMP|HOMEDRIVE|HOMEPATH|USERNAME|ONEDRIVE)%'
 
     try {
         $tasks = @(Get-BkCimInstance -ClassName 'MSFT_ScheduledTask' -Namespace 'Root/Microsoft/Windows/TaskScheduler')
@@ -65,8 +74,9 @@ function Get-BkScheduledTask {
     }
 
     # A nested CIM object's class name. Real CIM objects carry CimClass; if it
-    # is missing, the class is the last part of the CIM type name
-    # ("...#Root/Microsoft/Windows/TaskScheduler/MSFT_TaskLogonTrigger").
+    # is missing, the class is the last part of the CIM type name, with or
+    # without a namespace ("...#Root/.../TaskScheduler/MSFT_TaskLogonTrigger"
+    # or "...#MSFT_TaskLogonTrigger").
     $classOf = {
         param([psobject] $Item)
         $cimClass = $Item.PSObject.Properties['CimClass']
@@ -74,7 +84,7 @@ function Get-BkScheduledTask {
             return [string]$cimClass.Value.CimClassName
         }
         foreach ($typeName in $Item.PSObject.TypeNames) {
-            if ($typeName -match '/(MSFT_\w+)$') {
+            if ($typeName -match '[#/](MSFT_\w+)$') {
                 return $Matches[1]
             }
         }
@@ -91,29 +101,75 @@ function Get-BkScheduledTask {
         $Text
     }
 
-    # COM class ID -> DLL path, read once per class ID.
-    $dllByClassId = @{}
-    $dllOf = {
-        param([string] $ClassId)
-        if (-not $dllByClassId.ContainsKey($ClassId)) {
-            $path = "HKLM:\SOFTWARE\Classes\CLSID\$ClassId\InprocServer32"
-            $dll = $null
-            try {
-                $key = Get-BkRegistryKey -Path $path
-                if ($null -ne $key) {
-                    $dll = ConvertTo-BkExpandedPath -Path ([string]$key.Values[''])
-                }
-            } catch {
-                Write-Verbose "Could not read registry key '$path': $($_.Exception.Message)"
-            }
-            $dllByClassId[$ClassId] = $dll
+    # An Exec action's program. Per-user variables are expanded only when the
+    # task runs as the current user (RunAs may be "DOMAIN\name" or "name").
+    $programPathOf = {
+        param([string] $Execute, [string] $RunAs)
+        $runsAsMe = $RunAs -and ($RunAs -split '\\')[-1] -eq $env:USERNAME
+        if (-not $runsAsMe -and $Execute -match $perUserVariable) {
+            return & $trimmed $Execute.Trim().Trim('"')
         }
-        $dllByClassId[$ClassId]
+        ConvertTo-BkExpandedPath -Path $Execute
     }
 
-    # --- One object per task -------------------------------------------------
-    foreach ($task in $tasks) {
-        $triggers = @(foreach ($trigger in @($task.Triggers | Where-Object { $null -ne $_ })) {
+    # COM class ID -> the file that serves it, read once per class ID.
+    # InprocServer32 holds a DLL path; LocalServer32 a command line (an .exe).
+    $serverByClassId = @{}
+    $serverOf = {
+        param([string] $ClassId)
+        if (-not $serverByClassId.ContainsKey($ClassId)) {
+            $server = $null
+            foreach ($kind in 'InprocServer32', 'LocalServer32') {
+                $path = "HKLM:\SOFTWARE\Classes\CLSID\$ClassId\$kind"
+                try {
+                    $key = Get-BkRegistryKey -Path $path
+                } catch {
+                    Write-Verbose "Could not read registry key '$path': $($_.Exception.Message)"
+                    break
+                }
+                if ($null -ne $key) {
+                    $value = [string]$key.Values['']
+                    if ($kind -eq 'InprocServer32') {
+                        $server = ConvertTo-BkExpandedPath -Path $value
+                    } else {
+                        $server = (Split-BkCommandLine -CommandLine $value).ExecutablePath
+                    }
+                    break
+                }
+            }
+            $serverByClassId[$ClassId] = $server
+        }
+        $serverByClassId[$ClassId]
+    }
+
+    $newAction = {
+        param([string] $Type, [string] $Command, [string] $ExecutablePath, [string] $Arguments, [string] $WorkingDirectory, [string] $ClassId)
+        [pscustomobject]@{
+            PSTypeName       = 'BloatKiller.TaskAction'
+            Type             = $Type
+            Command          = & $trimmed $Command
+            ExecutablePath   = & $trimmed $ExecutablePath
+            Arguments        = & $trimmed $Arguments
+            WorkingDirectory = & $trimmed $WorkingDirectory
+            ClassId          = & $trimmed $ClassId
+        }
+    }
+
+    # --- One task -> one BloatKiller.ScheduledTask ---------------------------
+    $convertTask = {
+        param([psobject] $Task)
+
+        $runAs = $null
+        $runsElevated = $null
+        if ($null -ne $Task.Principal) {
+            $runAs = $Task.Principal.UserId
+            if (-not $runAs) {
+                $runAs = $Task.Principal.GroupId
+            }
+            $runsElevated = (& $nameOf $runLevelNames $Task.Principal.RunLevel) -eq 'Highest'
+        }
+
+        $triggers = @(foreach ($trigger in @($Task.Triggers | Where-Object { $null -ne $_ })) {
                 $type = $triggerTypes[[string](& $classOf $trigger)]
                 if ($null -eq $type) {
                     $type = 'Other'    # e.g. monthly triggers, shown by CIM as the base class
@@ -134,71 +190,50 @@ function Get-BkScheduledTask {
                 }
             })
 
-        $actions = @(foreach ($action in @($task.Actions | Where-Object { $null -ne $_ })) {
+        $actions = @(foreach ($action in @($Task.Actions | Where-Object { $null -ne $_ })) {
                 $class = & $classOf $action
                 if ($class -eq 'MSFT_TaskExecAction') {
                     # Execute holds only the program; the arguments are separate.
                     $arguments = & $trimmed $action.Arguments
-                    [pscustomobject]@{
-                        PSTypeName       = 'BloatKiller.TaskAction'
-                        Type             = 'Exec'
-                        Command          = & $trimmed ('{0} {1}' -f $action.Execute, $arguments)
-                        ExecutablePath   = ConvertTo-BkExpandedPath -Path $action.Execute
-                        Arguments        = $arguments
-                        WorkingDirectory = & $trimmed $action.WorkingDirectory
-                        ClassId          = $null
-                    }
+                    & $newAction 'Exec' ('{0} {1}' -f $action.Execute, $arguments) (& $programPathOf $action.Execute $runAs) $arguments $action.WorkingDirectory $null
                 } elseif ($class -eq 'MSFT_TaskComHandlerAction') {
-                    $classId = '{' + ([string]$action.ClassId).Trim().Trim('{', '}') + '}'
-                    [pscustomobject]@{
-                        PSTypeName       = 'BloatKiller.TaskAction'
-                        Type             = 'ComHandler'
-                        Command          = $classId
-                        ExecutablePath   = & $dllOf $classId
-                        Arguments        = $null
-                        WorkingDirectory = $null
-                        ClassId          = $classId
+                    $bareId = ([string]$action.ClassId).Trim().Trim('{', '}')
+                    if ($bareId.Length -eq 0) {
+                        & $newAction 'ComHandler' $null $null $null $null $null    # damaged action
+                    } else {
+                        $classId = '{' + $bareId + '}'
+                        & $newAction 'ComHandler' $classId (& $serverOf $classId) $null $null $classId
                     }
                 } else {
                     # E-mail and message actions (retired by Windows) run nothing.
-                    [pscustomobject]@{
-                        PSTypeName       = 'BloatKiller.TaskAction'
-                        Type             = 'Other'
-                        Command          = $class
-                        ExecutablePath   = $null
-                        Arguments        = $null
-                        WorkingDirectory = $null
-                        ClassId          = $null
-                    }
+                    & $newAction 'Other' $class $null $null $null $null
                 }
             })
 
-        $runAs = $null
-        $runsElevated = $null
-        if ($null -ne $task.Principal) {
-            $runAs = $task.Principal.UserId
-            if (-not $runAs) {
-                $runAs = $task.Principal.GroupId
-            }
-            $runsElevated = (& $nameOf $runLevelNames $task.Principal.RunLevel) -eq 'Highest'
-        }
-
-        $state = & $nameOf $stateNames $task.State
+        $state = & $nameOf $stateNames $Task.State
 
         [pscustomobject]@{
             PSTypeName   = 'BloatKiller.ScheduledTask'
-            Name         = $task.TaskName
-            Path         = $task.TaskPath
-            FullName     = '{0}{1}' -f $task.TaskPath, $task.TaskName
+            Name         = $Task.TaskName
+            Path         = $Task.TaskPath
+            FullName     = '{0}{1}' -f $Task.TaskPath, $Task.TaskName
             State        = $state
             IsEnabled    = $state -ne 'Disabled'
-            IsHidden     = $null -ne $task.Settings -and [bool]$task.Settings.Hidden
-            Author       = $task.Author
-            Description  = $task.Description
+            IsHidden     = $null -ne $Task.Settings -and [bool]$Task.Settings.Hidden
+            Author       = $Task.Author
+            Description  = $Task.Description
             RunAs        = $runAs
             RunsElevated = $runsElevated
             Triggers     = $triggers
             Actions      = $actions
+        }
+    }
+
+    foreach ($task in $tasks) {
+        try {
+            & $convertTask $task
+        } catch {
+            Write-Verbose "Skipped task '$($task.TaskPath)$($task.TaskName)': $($_.Exception.Message)"
         }
     }
 }

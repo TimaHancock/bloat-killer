@@ -1,6 +1,6 @@
 # PR 005 — Scheduled task collector
 
-**Status:** 🟢 Plan self-reviewed (§11), being implemented
+**Status:** 🟢 Implemented; PR review in progress (§12)
 **Branch:** `pr/005-scheduled-task-collector`, merging into `epic/01-collectors`
 **Phase:** 1 (skeleton + collectors)
 **Goal:** A read-only list of every scheduled task. For each one: where it sits in Task Scheduler, whether it is enabled or hidden, which account it runs as and with what rights, what makes it start (logon, boot, a schedule, an event), and which program or DLL it actually runs. Phase 3 needs this to spot vendors that re-enable themselves through a task; Phase 4 disables tasks by their full name.
@@ -88,7 +88,7 @@ Each action:
 |---|---|---|
 | `Type` | `Exec` | `ComHandler` (anything else: `Other`) |
 | `Command` | `Execute` and `Arguments` as stored, joined by a space | the class ID |
-| `ExecutablePath` | `Execute` through `ConvertTo-BkExpandedPath` (variables expanded, quotes removed) | the DLL from §1.2, or `$null` if not registered |
+| `ExecutablePath` | `Execute` through `ConvertTo-BkExpandedPath` (variables expanded, quotes removed). Per-user variables (`%LOCALAPPDATA%` ...) stay unexpanded unless the task runs as the current user (§12) | the DLL from §1.2 (or the `LocalServer32` program, §12), or `$null` if not registered |
 | `Arguments` | `Arguments`, or `$null` | `$null` |
 | `WorkingDirectory` | as stored, or `$null` | `$null` |
 | `ClassId` | `$null` | the class ID |
@@ -109,6 +109,9 @@ Each action:
 | Class ID with or without braces | Normalised to `{...}` before the registry lookup (added in §11) |
 | Trigger without a repetition, or `Enabled` empty | `RepeatEvery = $null`; `Enabled = $true` (Windows' default) (added in §11) |
 | COM class ID not registered, or its key unreadable | `ExecutablePath = $null`; unreadable keys get one `Write-Verbose` |
+| COM class registered only as an out-of-process server (`LocalServer32`) | Its program is used (added in §12) |
+| Empty COM class ID | `ClassId`/`Command` `$null`, no registry read (added in §12) |
+| A task whose data can't be read | Skipped with a `Write-Verbose` naming it; the scan goes on (added in §12) |
 | Repetition interval empty or malformed | `RepeatEvery = $null` |
 | CIM query fails (for example the Task Scheduler service is stopped) | Throws `Could not query scheduled tasks: ...` |
 
@@ -129,12 +132,12 @@ Each action:
 | Task | Shows |
 |---|---|
 | `\FakeVendor\FakeVendorUpdateTask` | Exec with quotes and arguments; logon trigger + daily trigger repeating every hour; SYSTEM, Highest |
-| `\FakeVendor\FakeVendorTelemetry` | Disabled; hidden; `%ProgramFiles%` path; boot trigger |
+| `\FakeVendor\FakeVendorTelemetry` | Disabled; hidden; a test-owned `%BK_TEST_ROOT%` path; boot trigger known only by its CIM type name |
 | `\Microsoft\Windows\FakeMaintenance\FakeComTask` | COM handler with a registered class ID; idle trigger; group `Users` |
 | `\FakeOrphanCom` | COM handler whose class ID isn't registered |
-| `\FakeOnDemand` | no triggers; state already a name (`Ready`) |
-| `\FakeEventTask` | event trigger, a disabled session-change trigger, a monthly trigger (`Other`); two actions |
-| `\FakeBroken` | no `Principal`, no `Settings`, malformed interval |
+| `\FakeOnDemand` | no triggers; state and run level already names (`Queued`, `Highest`); blank arguments; an out-of-process COM handler (§12) |
+| `\FakeEventTask` | event, disabled session-change, base-class (`Other`), weekly and registration triggers; three actions (Exec with `%LOCALAPPDATA%`, COM with a bare class ID, e-mail); runs as `FAKEDOM\FakeUser` |
+| `\FakeBroken` | no `Principal`, no `Settings`, malformed interval, blank program, empty COM class ID, a trigger type name without a namespace |
 
 ---
 
@@ -143,6 +146,8 @@ Each action:
 - **Per-user COM registrations** (`HKCU\Software\Classes\CLSID`), which can override the machine one: a "COM hijack" check for Phase 3.
 - Task XML, file hashes and signatures (Phase 2); judging tasks (Phase 3); disabling (Phase 4).
 - Tasks on other computers.
+- **Bare program names** (`powershell.exe`, `rundll32`) stay bare in `ExecutablePath`. Services and startup items have the same case, so one shared resolver (System32, then `PATH`) belongs in Phase 2.
+- **32-bit PowerShell** sees a redirected registry and `%ProgramFiles%`. This affects every collector, so `Invoke-BloatScan` (PR 006) will refuse to run in a 32-bit process on 64-bit Windows.
 
 ---
 

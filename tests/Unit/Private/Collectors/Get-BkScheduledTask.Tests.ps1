@@ -20,8 +20,10 @@ BeforeAll {
     }
 
     $script:ComKey = 'HKLM:\SOFTWARE\Classes\CLSID\{11111111-2222-3333-4444-555555555555}\InprocServer32'
+    $script:LocalServerKey = 'HKLM:\SOFTWARE\Classes\CLSID\{22222222-3333-4444-5555-666666666666}\LocalServer32'
     $script:RegistryByPath = @{
-        $ComKey = [pscustomobject]@{ Path = $ComKey; Values = @{ '' = '%BK_TEST_ROOT%\System32\fakemaint.dll'; ThreadingModel = 'Both' }; SubKeyNames = @() }
+        $ComKey         = [pscustomobject]@{ Path = $ComKey; Values = @{ '' = '%BK_TEST_ROOT%\System32\fakemaint.dll'; ThreadingModel = 'Both' }; SubKeyNames = @() }
+        $LocalServerKey = [pscustomobject]@{ Path = $LocalServerKey; Values = @{ '' = '"C:\Program Files\FakeVendor\handler.exe" -Embedding' }; SubKeyNames = @() }
     }
 
     function Invoke-Collector {
@@ -42,6 +44,11 @@ Describe 'Get-BkScheduledTask' {
 
     BeforeAll {
         $env:BK_TEST_ROOT = 'C:\FakeRoot'
+        # The scanning user, and their LOCALAPPDATA, are set so expectations are literals.
+        $script:SavedUserName = $env:USERNAME
+        $script:SavedLocalAppData = $env:LOCALAPPDATA
+        $env:USERNAME = 'BkScanner'
+        $env:LOCALAPPDATA = 'C:\FakeLocal'
         Mock -CommandName Get-BkCimInstance -ModuleName BloatKiller -MockWith { $script:Tasks }
         Mock -CommandName Get-BkRegistryKey -ModuleName BloatKiller -MockWith { $script:RegistryByPath[$Path] }
         Mock -CommandName Write-Verbose -ModuleName BloatKiller
@@ -49,6 +56,8 @@ Describe 'Get-BkScheduledTask' {
 
     AfterAll {
         Remove-Item -Path Env:\BK_TEST_ROOT -ErrorAction SilentlyContinue
+        $env:USERNAME = $script:SavedUserName
+        $env:LOCALAPPDATA = $script:SavedLocalAppData
     }
 
     Context 'full snapshot' {
@@ -111,12 +120,13 @@ Describe 'Get-BkScheduledTask' {
                 'FakeOrphanCom: Once'
                 'FakeOnDemand: '
                 'FakeEventTask: OnEvent,OnSessionChange,Other,Weekly,OnRegistration'
-                'FakeBroken: Daily,Daily'
+                'FakeBroken: Daily,Daily,AtLogon'
             )
         }
 
-        It 'reads the trigger kind from the CIM type name when CimClass is missing' {
+        It 'reads the trigger kind from the CIM type name when CimClass is missing, with or without a namespace' {
             (Get-ByFullName '\FakeVendor\FakeVendorTelemetry').Triggers[0].Type | Should -Be 'AtStartup'
+            (Get-ByFullName '\FakeBroken').Triggers[2].Type | Should -Be 'AtLogon'
         }
 
         It 'reads trigger Enabled, treating an empty value as enabled' {
@@ -165,6 +175,23 @@ Describe 'Get-BkScheduledTask' {
             (Get-ByFullName '\FakeBroken').Actions[0].ExecutablePath | Should -BeNullOrEmpty
         }
 
+        It 'leaves per-user variables unexpanded for a task that runs as someone else' {
+            (Get-ByFullName '\FakeEventTask').Actions[0].ExecutablePath | Should -Be '%LOCALAPPDATA%\Fake\first.exe'
+        }
+
+        It 'falls back to LocalServer32 for an out-of-process COM handler' {
+            $action = (Get-ByFullName '\FakeOnDemand').Actions[1]
+            $action.ExecutablePath | Should -Be 'C:\Program Files\FakeVendor\handler.exe'
+        }
+
+        It 'reports an empty class ID as nothing, without a registry read' {
+            $action = (Get-ByFullName '\FakeBroken').Actions[1]
+            $action.Type | Should -Be 'ComHandler'
+            $action.ClassId | Should -BeNullOrEmpty
+            $action.Command | Should -BeNullOrEmpty
+            Should -Invoke Get-BkRegistryKey -ModuleName BloatKiller -Scope Context -Times 0 -Exactly -ParameterFilter { $Path -like '*{}*' }
+        }
+
         It 'finds the DLL behind a COM handler action' {
             $action = (Get-ByFullName '\Microsoft\Windows\FakeMaintenance\FakeComTask').Actions[0]
             $action.Type | Should -Be 'ComHandler'
@@ -185,8 +212,10 @@ Describe 'Get-BkScheduledTask' {
         }
 
         It 'reads each class ID once, only under HKLM Classes\CLSID' {
+            # shared ID: InprocServer32 found (1); unregistered ID: both kinds (2);
+            # out-of-process ID: InprocServer32 missing, LocalServer32 found (2)
             Should -Invoke Get-BkRegistryKey -ModuleName BloatKiller -Scope Context -Times 1 -Exactly -ParameterFilter { $Path -eq $script:ComKey }
-            Should -Invoke Get-BkRegistryKey -ModuleName BloatKiller -Scope Context -Times 2 -Exactly
+            Should -Invoke Get-BkRegistryKey -ModuleName BloatKiller -Scope Context -Times 5 -Exactly
             Should -Invoke Get-BkRegistryKey -ModuleName BloatKiller -Scope Context -Times 0 -Exactly -ParameterFilter {
                 $Path -notlike 'HKLM:\SOFTWARE\Classes\CLSID\*'
             }
@@ -225,8 +254,43 @@ Describe 'Get-BkScheduledTask' {
         }
 
         It 'logs once per class ID' {
-            Should -Invoke Write-Verbose -ModuleName BloatKiller -Scope Context -Times 2 -Exactly -ParameterFilter {
+            Should -Invoke Write-Verbose -ModuleName BloatKiller -Scope Context -Times 3 -Exactly -ParameterFilter {
                 $Message -like '*CLSID*Access is denied*'
+            }
+        }
+    }
+
+    Context 'task run by the scanning user' {
+        BeforeAll {
+            $env:USERNAME = 'FakeUser'
+            $script:Result = @(Invoke-Collector)
+        }
+
+        AfterAll {
+            $env:USERNAME = 'BkScanner'
+        }
+
+        It 'expands per-user variables (RunAs DOMAIN\name matches by name)' {
+            (Get-ByFullName '\FakeEventTask').Actions[0].ExecutablePath | Should -Be 'C:\FakeLocal\Fake\first.exe'
+        }
+    }
+
+    Context 'one damaged task' {
+        BeforeAll {
+            # A row missing its Principal property: strict mode throws when it is read.
+            $script:Damaged = [pscustomobject]@{ TaskName = 'FakeDamaged'; TaskPath = '\'; State = 3 }
+            Mock -CommandName Get-BkCimInstance -ModuleName BloatKiller -MockWith { @($script:Damaged) + $script:Tasks }
+            $script:Result = @(Invoke-Collector)
+        }
+
+        It 'skips it and still lists the others' {
+            $Result.Count | Should -Be 7
+            Get-ByFullName '\FakeDamaged' | Should -BeNullOrEmpty
+        }
+
+        It 'names it in a verbose message' {
+            Should -Invoke Write-Verbose -ModuleName BloatKiller -Scope Context -Times 1 -Exactly -ParameterFilter {
+                $Message -like "Skipped task '\FakeDamaged'*"
             }
         }
     }

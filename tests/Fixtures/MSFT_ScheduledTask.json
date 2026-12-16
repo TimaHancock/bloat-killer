@@ -59,7 +59,9 @@
     "Author": null, "Description": null,
     "Actions": [
       { "CimClass": { "CimClassName": "MSFT_TaskExecAction" }, "Id": null,
-        "Execute": "C:\\Fake\\ondemand.exe", "Arguments": "  ", "WorkingDirectory": "" }
+        "Execute": "C:\\Fake\\ondemand.exe", "Arguments": "  ", "WorkingDirectory": "" },
+      { "CimClass": { "CimClassName": "MSFT_TaskComHandlerAction" }, "Id": null,
+        "ClassId": "{22222222-3333-4444-5555-666666666666}", "Data": null }
     ],
     "Triggers": [],
     "Principal": { "UserId": "FakeUser", "GroupId": null, "RunLevel": "Highest", "LogonType": 3 },
@@ -70,7 +72,7 @@
     "Author": null, "Description": null,
     "Actions": [
       { "CimClass": { "CimClassName": "MSFT_TaskExecAction" }, "Id": null,
-        "Execute": "C:\\Fake\\first.exe", "Arguments": "--event", "WorkingDirectory": null },
+        "Execute": "%LOCALAPPDATA%\\Fake\\first.exe", "Arguments": "--event", "WorkingDirectory": null },
       { "CimClass": { "CimClassName": "MSFT_TaskComHandlerAction" }, "Id": null,
         "ClassId": "11111111-2222-3333-4444-555555555555", "Data": null },
       { "CimClass": { "CimClassName": "MSFT_TaskSendEmail" }, "Id": null }
@@ -82,7 +84,7 @@
       { "CimClass": { "CimClassName": "MSFT_TaskWeeklyTrigger" }, "Enabled": true, "Repetition": { "Interval": null, "Duration": null, "StopAtDurationEnd": false } },
       { "CimClass": { "CimClassName": "MSFT_TaskRegistrationTrigger" }, "Enabled": true, "Repetition": { "Interval": null, "Duration": null, "StopAtDurationEnd": false } }
     ],
-    "Principal": { "UserId": "FakeUser", "GroupId": null, "RunLevel": 0, "LogonType": 3 },
+    "Principal": { "UserId": "FAKEDOM\\FakeUser", "GroupId": null, "RunLevel": 0, "LogonType": 3 },
     "Settings": { "Hidden": false, "Enabled": true }
   },
   {
@@ -90,11 +92,15 @@
     "Author": null, "Description": null,
     "Actions": [
       { "CimClass": { "CimClassName": "MSFT_TaskExecAction" }, "Id": null,
-        "Execute": "", "Arguments": null, "WorkingDirectory": null }
+        "Execute": "", "Arguments": null, "WorkingDirectory": null },
+      { "CimClass": { "CimClassName": "MSFT_TaskComHandlerAction" }, "Id": null,
+        "ClassId": null, "Data": null }
     ],
     "Triggers": [
       { "CimClass": { "CimClassName": "MSFT_TaskDailyTrigger" }, "Enabled": true, "Repetition": { "Interval": "garbage", "Duration": null, "StopAtDurationEnd": false } },
-      { "CimClass": { "CimClassName": "MSFT_TaskDailyTrigger" }, "Enabled": null, "Repetition": null }
+      { "CimClass": { "CimClassName": "MSFT_TaskDailyTrigger" }, "Enabled": null, "Repetition": null },
+      { "_typeName": "Microsoft.Management.Infrastructure.CimInstance#MSFT_TaskLogonTrigger",
+        "Enabled": true, "Repetition": { "Interval": null, "Duration": null, "StopAtDurationEnd": false } }
     ],
     "Principal": null,
     "Settings": null
