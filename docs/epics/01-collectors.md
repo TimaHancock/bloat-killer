@@ -1,6 +1,6 @@
 # Epic 01: read-only collectors
 
-**Status:** 🟡 Ready for your **re-test** of Steps 1 and 3 (§0). Branch `epic/01-collectors` (merges into `main` only after you approve)
+**Status:** ✅ Tested and approved by you (2026-12-16); merged into `main`
 **PRs:** [003 services](../pull-requests/003-service-collector.md), [004 startup items](../pull-requests/004-startup-collector.md), [005 scheduled tasks](../pull-requests/005-scheduled-task-collector.md), [006 `Invoke-BloatScan`](../pull-requests/006-invoke-bloatscan.md); after your first test: [007 registry helper and timings](../pull-requests/007-registry-helper-timings.md), [008 Store-app startup entries](../pull-requests/008-packaged-startup.md), [009 their names and programs](../pull-requests/009-packaged-startup-details.md)
 **Module version:** 0.7.1
 
@@ -42,6 +42,10 @@ Compare with **Task Manager → Startup apps**:
 What to send: "OK", or for each difference the app name and what differed (missing, wrong state, technical name, no path, or a path that doesn't exist).
 
 **A known gap to look for:** an app gets its On/Off record in the registry the first time Windows or you set it, so an app that has never been set might be missing. If any Store app in Task Manager is still missing, tell me its name and I'll add a manifest-based fallback.
+
+### Your re-test results (2026-12-16)
+- Timings: Process 372 items in 2.8 s, Service 332 in 6.2 s, Startup 39 in 8.4 s, **ScheduledTask 334 in 33.2 s**. Scheduled tasks take most of the time; taken up in Epic 02.
+- Rule change below: **accepted**. Real-API adapter tests below: **kept**. Epic approved for `main`.
 
 ### One rule change for your approval
 PLAN.md §3 used to say helpers never touch the system. PR 007's `Read-BkRegistryKey` helper reads the registry, though **only by calling an adapter** (still the one place system calls live, and still faked in tests). The rule now reads "they reach the system only through Adapters/". Approve, or say so and I'll move that helper into Adapters.
