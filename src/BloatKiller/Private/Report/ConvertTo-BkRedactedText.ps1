@@ -66,6 +66,11 @@ function ConvertTo-BkRedactedText {
             $names[$Name] = $Placeholder
         }
     }
+    # This session's names first, so a local account's computer name reads <computer>.
+    & $add $Environment.User '<user>'
+    & $add $Environment.Computer '<computer>'
+    & $add $Environment.DnsDomain '<domain>'
+    & $add $Environment.Domain '<domain>'
     $accounts = @(
         @($Card.Processes) | Where-Object { $null -ne $_ } | ForEach-Object { $_.Owner }
         if ($Card.Item.PSObject.Properties['Account']) { $Card.Item.Account }
@@ -81,10 +86,6 @@ function ConvertTo-BkRedactedText {
             & $add $domain '<domain>'    # skipped for '.', this computer's own accounts
         }
     }
-    & $add $Environment.User '<user>'
-    & $add $Environment.Computer '<computer>'
-    & $add $Environment.DnsDomain '<domain>'
-    & $add $Environment.Domain '<domain>'
 
     $result = $Text
     $result = [regex]::Replace($result, 'S-1-5-21(-\d+)+', '<SID>')

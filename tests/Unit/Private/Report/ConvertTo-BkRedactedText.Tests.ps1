@@ -47,6 +47,10 @@ Describe 'ConvertTo-BkRedactedText' {
                 Should -BeExactly '<user>, <user>, <user>, <domain>, <domain>, SYSTEM'
         }
 
+        It 'calls this computer <computer> in a local account' {
+            Invoke-Redact 'FAKEPC01\ann' (New-Card -Owners @('FAKEPC01\ann')) | Should -BeExactly '<computer>\<user>'
+        }
+
         It 'keeps built-in and service accounts, which name no one' {
             $card = New-Card -Owners @('NT AUTHORITY\LOCAL SERVICE', 'NT SERVICE\FakeSvc') -ItemFields @{ Account = 'LocalSystem' }
             $text = 'NT AUTHORITY\LOCAL SERVICE; NT SERVICE\FakeSvc; LocalSystem; NETWORK SERVICE; BUILTIN\Users'
@@ -81,6 +85,7 @@ Describe 'ConvertTo-BkRedactedText' {
             @{ Address = '198.51.100.7' }
             @{ Address = '172.32.0.1' }
             @{ Address = '2001:db8::7' }
+            @{ Address = 'ff02::fb' }
             @{ Address = '127.0.0.1' }
         ) {
             Invoke-Redact "to: [$Address]:443" | Should -BeExactly "to: [$Address]:443"
