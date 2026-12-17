@@ -20,8 +20,8 @@ function Get-BkNetworkActivity {
         loopback address, or the connection's own local address. (Another
         address of this computer is not recognised.)
 
-        An address that does not parse counts as not loopback. Addresses are
-        sorted as text.
+        An address that does not parse counts as not loopback. Addresses sort
+        by number (IPv4, then IPv6, then any that don't parse).
 
     .PARAMETER ProcessId
         The process.
@@ -49,11 +49,23 @@ function Get-BkNetworkActivity {
         if (-not [System.Net.IPAddress]::TryParse($Text, [ref]$address)) {
             return $false
         }
-        # Windows PowerShell 5.1 (.NET Framework) does not see ::ffff:127.0.0.1 as loopback.
+        # .NET does not see IPv4 loopback written as IPv6 as loopback (5.1: none of it; 7: all but ::ffff:127.0.0.1).
         if ($address.IsIPv4MappedToIPv6) {
             $address = $address.MapToIPv4()
         }
         [System.Net.IPAddress]::IsLoopback($address)
+    }
+
+    # Sorts addresses by number, not as text (9.x before 10.x): IPv4, then
+    # IPv6, then anything that doesn't parse, as text.
+    $addressKey = {
+        param([string] $Text)
+        $address = $null
+        if (-not [System.Net.IPAddress]::TryParse($Text, [ref]$address)) {
+            return '3' + $Text
+        }
+        $family = if ($address.AddressFamily -eq [System.Net.Sockets.AddressFamily]::InterNetwork) { '1' } else { '2' }
+        $family + (($address.GetAddressBytes() | ForEach-Object { $_.ToString('x2') }) -join '')
     }
 
     $endpoints = @(Get-BkNetEndpoint -ProcessId $ProcessId)
@@ -67,7 +79,7 @@ function Get-BkNetworkActivity {
                 Port             = $_.LocalPort
                 NetworkReachable = -not (& $isLoopback $_.LocalAddress)
             }
-        } | Sort-Object -Property Protocol, Port, Address
+        } | Sort-Object -Property Protocol, Port, @{ Expression = { & $addressKey $_.Address } }
     )
     $connections = @(
         $endpoints | Where-Object { $_.Protocol -eq 'TCP' -and $_.State -notin 'Listen', 'Bound' } | ForEach-Object {
@@ -79,7 +91,7 @@ function Get-BkNetworkActivity {
                 State         = $_.State
                 IsLoopback    = (& $isLoopback $_.RemoteAddress) -or $_.RemoteAddress -eq $_.LocalAddress
             }
-        } | Sort-Object -Property RemoteAddress, RemotePort, LocalPort
+        } | Sort-Object -Property @{ Expression = { & $addressKey $_.RemoteAddress } }, RemotePort, LocalPort
     )
 
     [pscustomobject]@{

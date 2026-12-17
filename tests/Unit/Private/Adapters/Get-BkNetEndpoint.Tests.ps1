@@ -23,7 +23,8 @@ BeforeAll {
         New-ErrorRecord 'ObjectNotFound' 'CmdletizationQuery_NotFound_OwningProcess,Get-NetTCPConnection'
     }
 
-    # The real cmdlet gives State as a Windows enum, not text.
+    # The real cmdlet gives State as a Windows enum, not text. Importing the
+    # module only loads that type; nothing is queried.
     Import-Module -Name NetTCPIP -ErrorAction Stop
     $script:Listen = [Microsoft.PowerShell.Cmdletization.GeneratedTypes.NetTCPConnection.State]::Listen
     $script:Established = [Microsoft.PowerShell.Cmdletization.GeneratedTypes.NetTCPConnection.State]::Established

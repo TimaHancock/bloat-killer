@@ -6,7 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [0.11.0] - Unreleased
 
 ### Added
-- Network activity for the context card: adapter `Get-BkNetEndpoint` lists one process's TCP connections and UDP endpoints (`Get-NetTCPConnection` and `Get-NetUDPEndpoint`, asked for that process only; "none found" is not an error). `Get-BkNetworkActivity` sorts them into listening ports, saying whether other computers could reach each one or only this computer could, and open connections, flagging those to this computer. Addresses stay as numbers: nothing is looked up on the network. Not called by the scan; `Get-BloatInfo` will, in PR 015 (PR 014).
+- Network activity for the context card: adapter `Get-BkNetEndpoint` lists one process's TCP connections and UDP endpoints (`Get-NetTCPConnection` and `Get-NetUDPEndpoint`, asked for that process only; "none found" is not an error, a missing module is). `Get-BkNetworkActivity` sorts them into listening ports, saying whether other computers could reach each one or only this computer could, and open connections, flagging those to this computer. Addresses sort by number. Addresses stay as numbers: nothing is looked up on the network. Not called by the scan; `Get-BloatInfo` will, in PR 015 (PR 014).
 
 ## [0.10.0] - Unreleased
 

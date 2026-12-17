@@ -41,8 +41,10 @@ function Get-BkNetEndpoint {
     if ($ProcessId -eq 0) {
         return
     }
-    foreach ($protocol in 'TCP', 'UDP') {
-        $command = if ($protocol -eq 'TCP') { 'Get-NetTCPConnection' } else { 'Get-NetUDPEndpoint' }
+    $commands = [ordered]@{ TCP = 'Get-NetTCPConnection'; UDP = 'Get-NetUDPEndpoint' }
+    foreach ($protocol in $commands.Keys) {
+        $command = $commands[$protocol]
+        $isTcp = $protocol -eq 'TCP'
         try {
             $rows = @(& $command -OwningProcess $ProcessId -ErrorAction Stop)
         } catch {
@@ -53,7 +55,6 @@ function Get-BkNetEndpoint {
             continue
         }
         foreach ($row in $rows) {
-            $isTcp = $protocol -eq 'TCP'
             [pscustomobject]@{
                 PSTypeName    = 'BloatKiller.NetEndpoint'
                 Protocol      = $protocol
