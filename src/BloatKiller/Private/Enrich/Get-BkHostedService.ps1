@@ -38,7 +38,8 @@ function Get-BkHostedService {
         [psobject[]] $Service
     )
 
-    if (-not $ProcessId) {    # $null or 0: no process
+    # $null or 0: a stopped service, no process
+    if (-not $ProcessId) {
         return
     }
     @($Service | Where-Object { $null -ne $_ -and $null -ne $_.ProcessId -and [int]$_.ProcessId -eq $ProcessId }) | Sort-Object -Property Name
