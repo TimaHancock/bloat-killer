@@ -1,6 +1,6 @@
 # PR 016: `Get-BloatInfo`, the context card in the console
 
-**Status:** 🔨 Being implemented
+**Status:** ✅ Implemented and self-reviewed (§11 plan, §12 PR); merged into `epic/02-enrichment`. You test it with Epic 02
 **Branch:** `pr/016-get-bloatinfo`, merging into `epic/02-enrichment`
 **Phase:** 2 (Epic 02)
 **Goal:** the first new command you type since `Invoke-BloatScan`. It answers "what is this, where did it come from, what is it doing?" (PLAN §4.1) for anything the scan found, by joining PRs 011–015 into one card:
@@ -20,8 +20,8 @@ $scan.Services | Where-Object Name -EQ 'FakeService' | Get-BloatInfo -Scan $scan
 
 | Piece | Kind | Contract |
 |---|---|---|
-| `Get-BloatInfo [-Name] <string[]> [-Scan]` / `-InputObject <item> -Scan` | **Public**, new | A `BloatKiller.InfoCard` per item. By name: matches processes (name), services (name or display name), startup entries (name) and scheduled tasks (name or full path), wildcards allowed; runs `Invoke-BloatScan` once when no `-Scan` is given. A name with no match → an error for that name, the others still run. Running copies of one program (20 `chrome.exe`) give one card. From the pipeline: one card per item, `-Scan` required |
-| `Get-BkInfoCard -Item -Scan -Program` | Enrich, new | Builds one card from the enrichers. Never throws for a part that fails: that part is empty and the reason is on the card |
+| `Get-BloatInfo [-Name] <string[]> [-Scan]` / `-InputObject <item> -Scan` | **Public**, new | A `BloatKiller.InfoCard` per item. By name: matches processes (name, with or without `.exe`), services (name or display name), startup entries (name) and scheduled tasks (name or full path), wildcards allowed; runs `Invoke-BloatScan` once when no `-Scan` is given. A name with no match → an error for that name, the others still run. Running copies of one program (20 `chrome.exe`) give one card; each copy of a host program (svchost, node...) is its own card (§12). From the pipeline: one card per item, `-Scan` required |
+| `Get-BkInfoCard -Item -Scan -Program` | Enrich, new (planned as `New-BkInfoCard`; lint reads "New" as changing the system) | Builds one card from the enrichers. Never throws for a part that fails: that part is empty and the reason is on the card |
 | `Get-BkItemKind -Item` | Helper, new | `Process`, `Service`, `StartupItem` or `ScheduledTask` from the row's type; anything else → thrown. `Get-BkProgramFile` uses it too (the second switch on item kind; your helper rule) |
 | `Assert-BkNotWow64 -CommandName` | Helper, new | Throws the "must run in 64-bit PowerShell" message for 32-bit PowerShell on 64-bit Windows. `Invoke-BloatScan` and `Get-BloatInfo` both use it |
 | `Get-BkStartMethod` | changed | adds `MatchedFiles`: the program files it matched on (hosts left out), so the card finds running copies the same way |
@@ -119,3 +119,36 @@ Every §6 row names a test. The card builder's tests fake every live adapter and
 
 ### 4. Performance
 Per card: one pass over the scan (about 1 000 rows), file info for one file (signature and hash: tens of milliseconds, more for a large file), and per running copy one owner query and two network queries. 20 copies: a few seconds. The installed-program list is read once per `Get-BloatInfo` call, not per card.
+
+---
+
+## 12. PR review (self-review, per docs/WORKFLOW.md)
+
+Reviews run: built-in code review (high), then standards and spec review by two read-only sub-agents. Nothing was run against your machine.
+
+| Finding (review) | Fix |
+|---|---|
+| `Get-BloatInfo svchost` gave one card and silently dropped every other svchost (and node, python...): processes were grouped by file, and a host's card lists only itself (code, spec; **important**) | Each copy of a host program is its own card; `Test-BkHostProgram` is now the one host list, shared with `Get-BkStartMethod` |
+| Startup entries with the same name in two hives gave one card: the key used `Location` ("Run" for both). The test passed only because its fake values were ones the collector never gives (code; **important**) | Keyed by `Source` (the registry key or folder); tests use real-shaped rows |
+| `Get-BloatInfo FakeUpdater`, the headline example, missed the process `fakeupdater.exe` (code, spec; **important**) | Process names match with or without `.exe` |
+| A reused process ID could show another program's owner and ports on the card (code; **important**) | Before asking Windows, the card checks the ID still has the scanned start time; if not, it says the process exited, and asks nothing |
+| A rundll32 entry's card showed Microsoft's signature, making an unknown DLL look trusted (code) | File and Origin are the item's own program only; a host-only entry shows the Command and says what to read |
+| The view dropped PLAN §4.1 fields: product, original name, file dates, signature type, issuer, timestamp, install date and folder, MSI, package, task triggers, working set, handles, threads, children, remote addresses; it also printed `CPU % now` and `;;` for unknown values (spec, code) | All shown; unknown values print `?`; children and addresses capped at 5 and 10 with "and N more" |
+| A partial scan (`-Category Service`) gave "Not running" and "No start entry" as if checked (spec) | A note names the categories the scan lacks or that failed |
+| One bad pattern (`Foo[`) stopped every name; a row that isn't a scan item stopped the pipeline (code, spec) | Each pattern checked first and reported on its own; a failed card is reported and the rest go on. A scan saved with `Export-Clixml` and read back is accepted |
+| The running-copies match repeated `Get-BkStartMethod`'s file match (standards) | Shared helper `Test-BkRunsAnyFile` |
+| `New-Task` builder copied in two test files (standards) | `tests/Shared/New-BkFakeTask.ps1` |
+| `Assert-BkNotWow64` help had no `.OUTPUTS` (standards) | Added |
+| Card builder sits in `Enrich/`, not `Report/` (standards) | Kept: it builds the card *object*; `Report/` gets the HTML in PR 017. PLAN.md §3 lists it under Enrich |
+
+**Not taken:**
+- *Move name matching out of the public command* (standards): about 20 lines, tested through the command; it has one caller.
+- *One table for all per-kind rules* (standards): four small switches read from `Get-BkItemKind`; a fifth kind (WMI) would be the time.
+- *Signature or hash read errors only go to `-Verbose`* (spec): the card shows those fields empty; `Get-BloatInfo -Verbose` shows why. Recorded as a known limit.
+- *From the pipeline, 20 copies of chrome give 20 cards, each asking about all 20 copies* (spec): as specified; by name gives one card. Noted for the handoff.
+
+### Mutation testing (each broke at least one test)
+service's process by ID; the process itself included; copies by file; copies once each; failures captured; "task gone" and "exited" reasons; matched file preferred; host file never shown; ID check skipped; reused ID ignored; unknown start time distrusted; missing and failed categories; admin and host notes; origin skipped; names deduplicated; host processes keyed by ID; startup keyed by source; `.exe` optional; pattern checked; failed card stops the rest; scan run though given; WOW64 check removed; display name and task path matching; item kind order; deserialized rows; view: "never", `?`, children cap. One equivalent mutant: an "empty list" guard in `Test-BkRunsAnyFile` that the lookup already covered, so it was removed.
+
+### Not testable here (your Epic 02 test checks it)
+Every card on real items: whether the sections read well, how long a card takes, owners when not run as administrator, and the reused-ID check on real start times.

@@ -16,6 +16,11 @@ function Get-BkInfoCard {
             For a service: the process with its ProcessId. For a startup entry
             or task: the processes running its matched files (none for a host
             program such as rundll32: which copy is which can't be told).
+            Owner and network are asked of Windows only if the process ID
+            still belongs to the process the scan saw (same start time).
+          - File is the item's own program, never a host program (rundll32,
+            cmd...): for an entry that only runs a host, File and Origin are
+            empty and its command says what runs.
           - KnowledgeBase, Verdict: not assessed yet (Phase 3).
           - Notes: the limits that apply to this card.
 
@@ -73,7 +78,9 @@ function Get-BkInfoCard {
     # Identity, Trust, Origin
     $file = $null
     $origin = $null
-    $mainFile = @($starts.MatchedFiles) + @($starts.ProgramFiles) | Select-Object -First 1
+    # The item's own program: never a host such as rundll32, whose signature
+    # would describe Windows, not what it runs (the Command shows that).
+    $mainFile = @($starts.MatchedFiles) | Select-Object -First 1
     if ($null -ne $mainFile) {
         $file = Get-BkFileInfo -Path $mainFile
         if ($file.Path) {
@@ -101,16 +108,10 @@ function Get-BkInfoCard {
             $processes | Where-Object { [int]$_.ProcessId -eq [int]$Item.ProcessId }
         }
     } else {
-        $matched = @{}    # PowerShell hashtables ignore case, as Windows paths do
-        foreach ($path in $starts.MatchedFiles) {
-            $matched[$path] = $true
-        }
         if ($kind -eq 'Process') {
             $Item
         }
-        if ($matched.Count -gt 0) {
-            $processes | Where-Object { @(Get-BkProgramFile -Item $_ | Where-Object { $matched.ContainsKey($_) }).Count -gt 0 }
-        }
+        $processes | Where-Object { Test-BkRunsAnyFile -Item $_ -Path $starts.MatchedFiles }
     }
     $seen = @{}
     $running = @(foreach ($copy in @($copies | Where-Object { $null -ne $_ })) {
@@ -119,11 +120,26 @@ function Get-BkInfoCard {
                 continue
             }
             $seen[$id] = $true
-            $owner = & $attempt { Get-BkProcessOwner -ProcessId $id }
-            if ($null -eq $owner.Value -and $null -eq $owner.Error) {
-                $owner.Error = 'The process has exited since the scan.'
+            # Owner and network are asked of Windows now, by ID: only if the ID
+            # still belongs to the process the scan saw (IDs are reused).
+            $live = & $attempt { Get-BkCimInstance -ClassName 'Win32_Process' -Filter "ProcessId = $id" }
+            $gone = if ($live.Error) {
+                "Could not check the process is still running: $($live.Error)"
+            } elseif ($null -eq $live.Value) {
+                'The process has exited since the scan.'
+            } elseif ($null -ne $copy.StartTime -and $null -ne $live.Value.CreationDate -and [datetime]$live.Value.CreationDate -ne [datetime]$copy.StartTime) {
+                'The process has exited since the scan; its ID now belongs to another process.'
             }
-            $network = & $attempt { Get-BkNetworkActivity -ProcessId $id }
+            if ($gone) {
+                $owner = @{ Value = $null; Error = $gone }
+                $network = @{ Value = $null; Error = $gone }
+            } else {
+                $owner = & $attempt { Get-BkProcessOwner -ProcessId $id }
+                if ($null -eq $owner.Value -and $null -eq $owner.Error) {
+                    $owner.Error = 'The process has exited since the scan.'
+                }
+                $network = & $attempt { Get-BkNetworkActivity -ProcessId $id }
+            }
             [pscustomobject]@{
                 PSTypeName     = 'BloatKiller.RunningProcess'
                 Process        = $copy
@@ -143,6 +159,11 @@ function Get-BkInfoCard {
         }
         if (-not $Scan.IsElevated) {
             'Not run as administrator: owners, paths and some tasks of other users may be missing.'
+        }
+        $missing = @('Process', 'Service', 'Startup', 'ScheduledTask' | Where-Object { @($Scan.Categories) -notcontains $_ })
+        $missing += @($Scan.Errors | Where-Object { $null -ne $_ } | ForEach-Object { $_.Category })
+        if ($missing.Count -gt 0) {
+            'The scan has no {0} (not scanned, or failed): sections that need them may be empty.' -f (($missing | Select-Object -Unique) -join ', ')
         }
     )
 

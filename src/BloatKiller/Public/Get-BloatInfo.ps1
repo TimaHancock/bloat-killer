@@ -16,11 +16,13 @@ function Get-BloatInfo {
             services inside a shared svchost.
           - Knowledge base and verdict: not assessed yet (a later phase).
 
-        By name, it matches process names, service names and display names,
-        startup entry names and scheduled task names or full paths
-        (\Folder\Task). Wildcards work. Running copies of one program give
-        one card. A name with no match is reported as an error; the other
-        names are still answered.
+        By name, it matches process names (with or without .exe), service
+        names and display names, startup entry names and scheduled task names
+        or full paths (\Folder\Task). Wildcards work. Running copies of one
+        program give one card, except programs that host others (svchost,
+        rundll32, node...): each copy of those is its own card. A name with
+        no match, or a pattern that isn't valid, is reported as an error; the
+        other names are still answered.
 
         Without -Scan it runs Invoke-BloatScan once first (tens of seconds).
         Pass a scan you already have to skip that, and so the card explains
@@ -89,25 +91,47 @@ function Get-BloatInfo {
     }
 
     process {
+        # A card that can't be built (not a scan row) is reported; the rest go on.
+        $cardOf = {
+            param($Row)
+            try {
+                Get-BkInfoCard -Item $Row -Scan $Scan -Program $programs
+            } catch {
+                Write-Error -Message "No card for this item: $($_.Exception.Message)" -TargetObject $Row
+            }
+        }
         if ($PSCmdlet.ParameterSetName -eq 'Item') {
-            Get-BkInfoCard -Item $InputObject -Scan $Scan -Program $programs
+            & $cardOf $InputObject
             return
         }
 
-        # One card per item, and one per program for its running copies.
+        # One card per item, and one per program for its running copies; but
+        # each copy of a host (svchost, rundll32, node...) is its own card,
+        # as each runs something different.
         $keyOf = {
             param($Row)
             switch (Get-BkItemKind -Item $Row) {
-                'Process' { if ($Row.Path) { "Process|$($Row.Path)" } else { "Process|$($Row.ProcessId)" } }
+                'Process' {
+                    if ($Row.Path -and -not (Test-BkHostProgram -Path $Row.Path)) { "Process|$($Row.Path)" } else { "Process|$($Row.ProcessId)" }
+                }
                 'Service' { "Service|$($Row.Name)" }
-                'StartupItem' { "StartupItem|$($Row.Location)|$($Row.Name)" }
+                'StartupItem' { "StartupItem|$($Row.Source)|$($Row.Name)" }
                 'ScheduledTask' { "ScheduledTask|$($Row.FullName)" }
             }
         }
         $picked = @{}    # PowerShell hashtables ignore case, as Windows names and paths do
         foreach ($pattern in $Name) {
+            try {
+                # Checks the pattern once: inside Where-Object a bad one would
+                # give an error per row instead of stopping here.
+                $null = [System.Management.Automation.WildcardPattern]::new($pattern).IsMatch('')
+            } catch {
+                Write-Error -Message "'$pattern' is not a valid name pattern: $($_.Exception.Message)" -Category InvalidArgument -TargetObject $pattern
+                continue
+            }
             $hits = @(
-                $Scan.Processes | Where-Object { $null -ne $_ -and $_.Name -like $pattern }
+                # A process by its name with or without .exe
+                $Scan.Processes | Where-Object { $null -ne $_ -and ($_.Name -like $pattern -or ($_.Name -replace '\.exe$', '') -like $pattern) }
                 $Scan.Services | Where-Object { $null -ne $_ -and ($_.Name -like $pattern -or $_.DisplayName -like $pattern) }
                 $Scan.StartupItems | Where-Object { $null -ne $_ -and $_.Name -like $pattern }
                 $Scan.ScheduledTasks | Where-Object { $null -ne $_ -and ($_.Name -like $pattern -or $_.FullName -like $pattern) }
@@ -120,7 +144,7 @@ function Get-BloatInfo {
                 $key = & $keyOf $row
                 if (-not $picked.ContainsKey($key)) {
                     $picked[$key] = $true
-                    Get-BkInfoCard -Item $row -Scan $Scan -Program $programs
+                    & $cardOf $row
                 }
             }
         }

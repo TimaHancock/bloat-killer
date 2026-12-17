@@ -12,6 +12,9 @@ function Assert-BkNotWow64 {
     .PARAMETER CommandName
         The command being refused, named in the message.
 
+    .OUTPUTS
+        None. Throws in 32-bit PowerShell on 64-bit Windows.
+
     .EXAMPLE
         Assert-BkNotWow64 -CommandName 'Get-BloatInfo'
     #>

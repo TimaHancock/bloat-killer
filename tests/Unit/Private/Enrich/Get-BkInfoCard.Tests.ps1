@@ -17,17 +17,14 @@ BeforeAll {
             Path = $Path; CommandLine = $null; StartTime = $startTime
         }
     }
-    function New-Task([string] $Name, [string] $Path) {
-        New-BkFakeScanItem 'BloatKiller.ScheduledTask' @{
-            Name = $Name; Path = '\FakeVendor\'; FullName = "\FakeVendor\$Name"
-            Actions = @([pscustomobject]@{ Type = 'Exec'; ExecutablePath = $Path })
-        }
-    }
+    . (Join-Path -Path $PSScriptRoot -ChildPath '..\..\..\Shared\New-BkFakeTask.ps1')
 
-    function New-FakeScan([bool] $IsElevated = $true) {
+    function New-FakeScan([bool] $IsElevated = $true, [string[]] $Categories = @('Process', 'Service', 'Startup', 'ScheduledTask'), [object[]] $Errors = @()) {
         [pscustomobject]@{
             PSTypeName     = 'BloatKiller.ScanResult'
             IsElevated     = $IsElevated
+            Categories     = $Categories
+            Errors         = $Errors
             Processes      = @(
                 New-Proc 700 4 'C:\Windows\System32\services.exe'
                 New-Proc 900 700 'C:\Windows\System32\svchost.exe'
@@ -46,7 +43,7 @@ BeforeAll {
                 New-BkFakeScanItem 'BloatKiller.StartupItem' @{ Name = 'FakeAppTray'; ExecutablePath = $script:App }
                 New-BkFakeScanItem 'BloatKiller.StartupItem' @{ Name = 'FakeRundll'; ExecutablePath = 'C:\Windows\System32\rundll32.exe' }
             )
-            ScheduledTasks = @(New-Task 'FakeUpdate' $script:App)
+            ScheduledTasks = @(New-BkFakeTask 'FakeUpdate' @($script:App))
         }
     }
     $script:Programs = @([pscustomobject]@{
@@ -74,6 +71,8 @@ Describe 'Get-BkInfoCard' {
         Mock -CommandName Get-BkFileInfo -ModuleName BloatKiller -MockWith {
             [pscustomobject]@{ PSTypeName = 'BloatKiller.FileInfo'; Path = $Path; Company = 'FakeVendor' }
         }
+        # The live check finds each process still there, started when the scan saw it.
+        Mock -CommandName Get-BkCimInstance -ModuleName BloatKiller -MockWith { [pscustomobject]@{ CreationDate = [datetime]'2026-12-17 08:00' } }
         Mock -CommandName Get-BkProcessOwner -ModuleName BloatKiller -MockWith { 'FAKEDOM\FakeUser' }
         Mock -CommandName Get-BkNetworkActivity -ModuleName BloatKiller -MockWith {
             [pscustomobject]@{ PSTypeName = 'BloatKiller.NetworkActivity'; Listening = @(); Connections = @() }
@@ -154,17 +153,16 @@ Describe 'Get-BkInfoCard' {
             $card = Invoke-Card $Scan.StartupItems[1] $Scan
             $card.Processes.Count | Should -Be 0
             $card.StartMethods.ViaHostProgram | Should -BeTrue
+            # rundll32's own signature would describe Windows, not what it runs.
+            $card.File | Should -BeNullOrEmpty
+            $card.Origin | Should -BeNullOrEmpty
+            Should -Invoke Get-BkFileInfo -ModuleName BloatKiller -Times 0 -Exactly
             ($card.Notes -join ' ') | Should -Match 'host program'
         }
 
         It 'describes a task''s own program, not the host it runs first' {
-            $task = New-BkFakeScanItem 'BloatKiller.ScheduledTask' @{
-                Name = 'FakeMixed'; Path = '\FakeVendor\'; FullName = '\FakeVendor\FakeMixed'
-                Actions = @(
-                    [pscustomobject]@{ Type = 'Exec'; ExecutablePath = 'C:\Windows\System32\cmd.exe' }
-                    [pscustomobject]@{ Type = 'Exec'; ExecutablePath = $App }
-                )
-            }
+            $task = New-BkFakeTask 'FakeMixed' @('C:\Windows\System32\cmd.exe', $App)
+
             $card = Invoke-Card $task $Scan
             $card.File.Path | Should -BeExactly $App
             Get-Ids $card | Should -Be @(1001, 1002)
@@ -212,6 +210,45 @@ Describe 'Get-BkInfoCard' {
         }
     }
 
+    Context 'process IDs checked before asking Windows' {
+        BeforeAll {
+            $script:Scan = New-FakeScan
+        }
+
+        It 'checks the scanned process by its ID' {
+            $null = Invoke-Card $Scan.Services[0] $Scan
+            Should -Invoke Get-BkCimInstance -ModuleName BloatKiller -Times 1 -Exactly -ParameterFilter { $ClassName -eq 'Win32_Process' -and $Filter -eq 'ProcessId = 1001' }
+        }
+
+        It '<Case>: no owner or network asked, the reason given' -ForEach @(
+            @{ Case = 'exited'; Live = 'none'; Expected = 'exited since the scan.' }
+            @{ Case = 'ID reused'; Live = 'later'; Expected = '*another process*' }
+            @{ Case = 'check failed'; Live = 'error'; Expected = 'Could not check*Fake: CIM failed' }
+        ) {
+            $script:LiveCase = $Live
+            Mock -CommandName Get-BkCimInstance -ModuleName BloatKiller -MockWith {
+                switch ($script:LiveCase) {
+                    'none' { $null }
+                    'later' { [pscustomobject]@{ CreationDate = [datetime]'2026-12-17 09:00' } }
+                    'error' { throw 'Fake: CIM failed' }
+                }
+            }
+            $copy = (Invoke-Card $Scan.Services[0] $Scan).Processes[0]
+            $copy.OwnerError | Should -BeLike "*$Expected"
+            $copy.NetworkError | Should -BeLike "*$Expected"
+            $copy.Owner | Should -BeNullOrEmpty
+            $copy.Network | Should -BeNullOrEmpty
+            $copy.Lineage | Should -Not -BeNullOrEmpty
+            Should -Invoke Get-BkProcessOwner -ModuleName BloatKiller -Times 0 -Exactly
+            Should -Invoke Get-BkNetworkActivity -ModuleName BloatKiller -Times 0 -Exactly
+        }
+
+        It 'trusts the ID when either start time is unknown' {
+            Mock -CommandName Get-BkCimInstance -ModuleName BloatKiller -MockWith { [pscustomobject]@{ CreationDate = $null } }
+            (Invoke-Card $Scan.Services[0] $Scan).Processes[0].Owner | Should -BeExactly 'FAKEDOM\FakeUser'
+        }
+    }
+
     Context 'notes' {
         It 'always says WMI isn''t checked, and says when not run as administrator' {
             $scan = New-FakeScan -IsElevated $false
@@ -219,7 +256,12 @@ Describe 'Get-BkInfoCard' {
             ($notes -join ' ') | Should -Match 'WMI'
             ($notes -join ' ') | Should -Match 'administrator'
             $elevated = New-FakeScan
-            ((Invoke-Card $elevated.Processes[2] $elevated).Notes -join ' ') | Should -Not -Match 'administrator'
+            ((Invoke-Card $elevated.Processes[2] $elevated).Notes -join ' ') | Should -Not -Match 'administrator|has no'
+        }
+
+        It 'names the categories the scan lacks or that failed' {
+            $scan = New-FakeScan -Categories @('Process', 'Service', 'ScheduledTask') -Errors @([pscustomobject]@{ Category = 'ScheduledTask'; Message = 'Fake failure' })
+            ((Invoke-Card $scan.Processes[2] $scan).Notes -join ' ') | Should -Match 'The scan has no Startup, ScheduledTask'
         }
     }
 }

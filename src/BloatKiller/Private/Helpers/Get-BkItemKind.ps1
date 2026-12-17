@@ -5,7 +5,8 @@ function Get-BkItemKind {
 
     .DESCRIPTION
         Read from the row's type name (BloatKiller.Process and so on), which
-        the collectors set. The one place that decides it, so per-kind logic
+        the collectors set; a scan saved with Export-Clixml and read back
+        (Deserialized.BloatKiller.Process) counts too. The one place that decides it, so per-kind logic
         (Get-BkProgramFile, the context card) agrees. Anything else is an
         error.
 
@@ -28,7 +29,8 @@ function Get-BkItemKind {
     )
 
     foreach ($kind in 'Process', 'Service', 'StartupItem', 'ScheduledTask') {
-        if ($Item.PSObject.TypeNames -contains "BloatKiller.$kind") {
+        $typeNames = $Item.PSObject.TypeNames
+        if ($typeNames -contains "BloatKiller.$kind" -or $typeNames -contains "Deserialized.BloatKiller.$kind") {
             return $kind
         }
     }

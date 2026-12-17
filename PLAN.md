@@ -76,7 +76,7 @@ bloat_killer/
 │   │   ├─ Adapters/               thin wrappers around every system call (what tests mock)
 │   │   ├─ Helpers/                functions shared by collectors; they reach the system only through Adapters/ (e.g. Split-BkCommandLine, Read-BkRegistryKey)
 │   │   ├─ Collectors/             read-only: Get-BkProcess, Get-BkService, Get-BkStartup, Get-BkScheduledTask
-│   │   ├─ Enrich/                 Get-BkFileInfo, Get-BkOrigin, Get-BkLineage, Get-BkNetworkActivity,
+│   │   ├─ Enrich/                 Get-BkFileInfo, Get-BkOrigin, Get-BkLineage, Get-BkNetworkActivity, Get-BkStartMethod, Get-BkInfoCard (joins them into the card object),
 │   │   │                          Get-BkIndicators, Get-BkReputation (Defender + Sysinternals only)
 │   │   ├─ Engine/                 Get-BkVerdict: verdict + score + reasons
 │   │   ├─ Actions/                Stop / Disable / Restore + journal

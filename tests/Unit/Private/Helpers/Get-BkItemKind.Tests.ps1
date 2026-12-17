@@ -23,6 +23,12 @@ Describe 'Get-BkItemKind' {
         InModuleScope BloatKiller -Parameters @{ Row = $row } { param($Row) Get-BkItemKind -Item $Row } | Should -BeExactly $Kind
     }
 
+    It 'a scan saved and read back (Deserialized.BloatKiller.Service) still counts' {
+        $row = [pscustomobject]@{ Name = 'Fake' }
+        $row.PSObject.TypeNames.Insert(0, 'Deserialized.BloatKiller.Service')
+        InModuleScope BloatKiller -Parameters @{ Row = $row } { param($Row) Get-BkItemKind -Item $Row } | Should -BeExactly 'Service'
+    }
+
     It 'anything else is an error' {
         { InModuleScope BloatKiller { Get-BkItemKind -Item ([pscustomobject]@{ Name = 'Fake' }) } } | Should -Throw -ExpectedMessage '*Not a scan item*'
     }

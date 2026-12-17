@@ -59,7 +59,7 @@
       </ListControl>
     </View>
     <View>
-      <!-- The context card (Get-BloatInfo): one line or short block per section. -->
+      <!-- The context card (Get-BloatInfo): one line or short block per section. Unknown values show as ?. -->
       <Name>BloatKiller.InfoCard</Name>
       <ViewSelectedBy>
         <TypeName>BloatKiller.InfoCard</TypeName>
@@ -75,16 +75,53 @@
                 <PropertyName>Name</PropertyName>
               </ListItem>
               <ListItem>
+                <Label>Command</Label>
+                <ScriptBlock>
+                  $i = $_.Item
+                  switch ($_.Kind) {
+                    'Process' { $i.CommandLine }
+                    'Service' { $i.BinaryPath }
+                    'StartupItem' { $i.Command }
+                    'ScheduledTask' { (@($i.Actions) | Where-Object { $_ } | ForEach-Object { $_.Command }) -join "`n" }
+                  }
+                </ScriptBlock>
+              </ListItem>
+              <ListItem>
                 <Label>File</Label>
-                <ScriptBlock>if ($_.File -and $_.File.Path) { $_.File.Path } else { '(not known: no path, or it could not be placed)' }</ScriptBlock>
+                <ScriptBlock>
+                  if ($_.File -and $_.File.Path) { $_.File.Path }
+                  elseif ($_.StartMethods.ViaHostProgram) { '(runs through a host program: the Command says what runs)' }
+                  else { '(not known: no path, or it could not be placed)' }
+                </ScriptBlock>
               </ListItem>
               <ListItem>
                 <Label>Identity</Label>
-                <ScriptBlock>if ($_.File) { (@($_.File.Description, $_.File.Company, $_.File.Version) | Where-Object { $_ }) -join ' | ' }</ScriptBlock>
+                <ScriptBlock>
+                  $f = $_.File
+                  if ($f) {
+                    $text = (@($f.Description, $f.Product, $f.Company, $f.Version) | Where-Object { $_ }) -join ' | '
+                    if ($f.OriginalFilename -and $f.FileName -and $f.OriginalFilename -ne $f.FileName) { $text += " | built as $($f.OriginalFilename)" }
+                    $text
+                  }
+                </ScriptBlock>
+              </ListItem>
+              <ListItem>
+                <Label>File dates</Label>
+                <ScriptBlock>if ($_.File -and $_.File.Exists) { 'created {0}, modified {1}, {2} KB' -f $_.File.CreatedAt, $_.File.ModifiedAt, $_.File.SizeKB }</ScriptBlock>
               </ListItem>
               <ListItem>
                 <Label>Signature</Label>
-                <ScriptBlock>if ($_.File -and $_.File.SignatureStatus) { if ($_.File.Signer) { '{0}, signed by {1}' -f $_.File.SignatureStatus, $_.File.Signer } else { [string]$_.File.SignatureStatus } }</ScriptBlock>
+                <ScriptBlock>
+                  $f = $_.File
+                  if ($f -and $f.SignatureStatus) {
+                    $text = [string]$f.SignatureStatus
+                    if ($f.SignatureType) { $text += " ($($f.SignatureType))" }
+                    if ($f.Signer) { $text += ", signed by $($f.Signer)" }
+                    if ($f.Issuer) { $text += ", issued by $($f.Issuer)" }
+                    if ($f.TimeStamper) { $text += ", timestamped by $($f.TimeStamper)" }
+                    $text
+                  }
+                </ScriptBlock>
               </ListItem>
               <ListItem>
                 <Label>SHA256</Label>
@@ -95,7 +132,18 @@
                 <ScriptBlock>
                   $o = $_.Origin
                   if (-not $o) { 'No installed program or Store package found' }
-                  else { $text = (@($o.Name, $o.Version) | Where-Object { $_ }) -join ' '; if ($o.Publisher) { $text += " ($($o.Publisher))" }; '{0}; {1}, {2}' -f $text, $o.Kind, $o.Scope }
+                  else {
+                    $name = (@($o.Name, $o.Version) | Where-Object { $_ }) -join ' '
+                    if ($o.Publisher) { $name += " ($($o.Publisher))" }
+                    (@(
+                      $name
+                      (@($o.Kind, $o.Scope) | Where-Object { $_ }) -join ', '
+                      if ($o.InstallDate) { 'installed {0:yyyy-MM-dd}' -f $o.InstallDate }
+                      if ($o.InstallLocation) { "in $($o.InstallLocation)" }
+                      if ($o.IsMsi) { 'MSI' }
+                      if ($o.PackageFullName) { "package $($o.PackageFullName)" } elseif ($o.PackageFamilyName) { "package $($o.PackageFamilyName)" }
+                    ) | Where-Object { $_ }) -join '; '
+                  }
                 </ScriptBlock>
               </ListItem>
               <ListItem>
@@ -106,12 +154,22 @@
                   foreach ($r in @($_.TaskRuns)) { if ($r) { $runs[$r.Task] = $r } }
                   $lines = @(
                     foreach ($x in @($s.Services)) { if ($x) { 'Service {0} ({1}, as {2})' -f $x.Name, $x.StartType, $x.Account } }
-                    foreach ($x in @($s.StartupItems)) { if ($x) { 'Startup {0} ({1}, {2})' -f $x.Name, $x.Location, $(if ($x.IsEnabled) { 'enabled' } else { 'disabled' }) } }
+                    foreach ($x in @($s.StartupItems)) {
+                      if ($x) { 'Startup {0} ({1}, {2})' -f $x.Name, $x.Location, $(if ($x.IsEnabled) { 'enabled' } else { 'disabled' }) }
+                    }
                     foreach ($x in @($s.ScheduledTasks)) {
                       if ($x) {
+                        $triggers = (@($x.Triggers) | Where-Object { $_ } | ForEach-Object { $_.Type }) -join ', '
+                        if (-not $triggers) { $triggers = 'no triggers' }
                         $r = $runs[$x.FullName]
-                        $when = if ($r -and $r.RunInfo) { '; last run {0}, {1}; next {2}' -f $(if ($r.RunInfo.LastRunTime) { $r.RunInfo.LastRunTime } else { 'never' }), $(if ($r.RunInfo.LastResultMeaning) { $r.RunInfo.LastResultMeaning } else { $r.RunInfo.LastResultHex }), $(if ($r.RunInfo.NextRunTime) { $r.RunInfo.NextRunTime } else { 'none' }) } elseif ($r) { '; ' + $r.Error } else { '' }
-                        'Task {0} ({1}{2})' -f $x.FullName, $x.State, $when
+                        $when = ''
+                        if ($r -and $r.RunInfo) {
+                          $last = if ($r.RunInfo.LastRunTime) { $r.RunInfo.LastRunTime } else { 'never' }
+                          $result = if ($r.RunInfo.LastResultMeaning) { $r.RunInfo.LastResultMeaning } else { $r.RunInfo.LastResultHex }
+                          $next = if ($r.RunInfo.NextRunTime) { $r.RunInfo.NextRunTime } else { 'none' }
+                          $when = '; last run {0}, {1}; next {2}' -f $last, $result, $next
+                        } elseif ($r) { $when = '; ' + $r.Error }
+                        'Task {0} ({1}; {2}{3})' -f $x.FullName, $x.State, $triggers, $when
                       }
                     }
                   )
@@ -121,12 +179,13 @@
               <ListItem>
                 <Label>Running</Label>
                 <ScriptBlock>
+                  $show = { param($v) if ($null -eq $v) { '?' } else { $v } }
                   $lines = @(foreach ($c in @($_.Processes)) {
                     if ($c) {
                       $p = $c.Process
-                      $who = if ($c.Owner) { $c.Owner } else { "owner unknown: $($c.OwnerError)" }
-                      $up = if ($p.Uptime) { ' up {0:%d}d {0:hh}h{0:mm}' -f $p.Uptime } else { '' }
-                      'PID {0}: CPU {1}% now, {2}% average; {3} MB private;{4}; {5}' -f $p.ProcessId, $p.CpuPercent, $p.CpuAveragePercent, $p.PrivateMB, $up, $who
+                      $who = if ($c.Owner) { "as $($c.Owner)" } else { "owner unknown: $($c.OwnerError)" }
+                      $up = if ($null -ne $p.Uptime) { 'up {0:%d}d {0:hh}h{0:mm}' -f $p.Uptime } else { 'up ?' }
+                      'PID {0}: CPU {1}% now, {2}% average; {3} MB working set, {4} MB private; {5} handles, {6} threads; {7}; {8}' -f $p.ProcessId, (. $show $p.CpuPercent), (. $show $p.CpuAveragePercent), (. $show $p.WorkingSetMB), (. $show $p.PrivateMB), (. $show $p.HandleCount), (. $show $p.ThreadCount), $up, $who
                     }
                   })
                   if ($lines.Count -eq 0) { 'Not running' } else { $lines -join "`n" }
@@ -139,7 +198,9 @@
                     if ($c -and $c.Lineage) {
                       $chain = @($c.Lineage.Ancestors | ForEach-Object { $_.Name }) + $c.Process.Name
                       $start = if ($c.Lineage.ParentMissing) { '(parent exited) > ' } else { '' }
-                      'PID {0}: {1}{2}; {3} children' -f $c.Process.ProcessId, $start, ($chain -join ' > '), @($c.Lineage.Children).Count
+                      $kids = @($c.Lineage.Children | ForEach-Object { '{0} ({1})' -f $_.Name, $_.ProcessId })
+                      $kidText = if ($kids.Count -eq 0) { 'no children' } elseif ($kids.Count -le 5) { 'children: ' + ($kids -join ', ') } else { 'children: ' + (($kids | Select-Object -First 5) -join ', ') + " and $($kids.Count - 5) more" }
+                      'PID {0}: {1}{2}; {3}' -f $c.Process.ProcessId, $start, ($chain -join ' > '), $kidText
                     }
                   })
                   $lines -join "`n"
@@ -152,9 +213,12 @@
                     if ($c) {
                       if ($c.Network) {
                         $listen = @($c.Network.Listening)
-                        $open = @($listen | Where-Object { $_.NetworkReachable })
-                        $remote = @($c.Network.Connections | Where-Object { -not $_.IsLoopback })
-                        'PID {0}: {1} ports listening ({2} open to the network); {3} connections ({4} to other computers)' -f $c.Process.ProcessId, $listen.Count, $open.Count, @($c.Network.Connections).Count, $remote.Count
+                        $open = @($listen | Where-Object { $_.NetworkReachable } | ForEach-Object { '{0} {1}' -f $_.Protocol, $_.Port } | Select-Object -Unique)
+                        $remote = @($c.Network.Connections | Where-Object { -not $_.IsLoopback } | ForEach-Object { '{0}:{1}' -f $_.RemoteAddress, $_.RemotePort } | Select-Object -Unique)
+                        $text = 'PID {0}: {1} ports listening, {2} open to the network; {3} connections, {4} to other computers' -f $c.Process.ProcessId, $listen.Count, $open.Count, @($c.Network.Connections).Count, $remote.Count
+                        if ($open.Count) { $text += "`n  open: " + (($open | Select-Object -First 10) -join ', ') + $(if ($open.Count -gt 10) { " and $($open.Count - 10) more" }) }
+                        if ($remote.Count) { $text += "`n  to: " + (($remote | Select-Object -First 10) -join ', ') + $(if ($remote.Count -gt 10) { " and $($remote.Count - 10) more" }) }
+                        $text
                       } else { 'PID {0}: not known: {1}' -f $c.Process.ProcessId, $c.NetworkError }
                     }
                   })
