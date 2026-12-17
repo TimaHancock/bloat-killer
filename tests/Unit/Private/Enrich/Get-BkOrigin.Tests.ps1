@@ -161,6 +161,9 @@ Describe 'Get-BkOrigin' {
             @{ Case = 'C:\Users'; Location = 'C:\Users'; File = 'C:\Users\Other\x.exe' }
             @{ Case = 'Public'; Location = 'C:\Users\Public'; File = 'C:\Users\Public\x.exe' }
             @{ Case = 'the Installer cache'; Uninstall = 'C:\FakeWin\Installer\fake.exe'; File = 'C:\FakeWin\Installer\other.exe' }
+            @{ Case = 'AppData itself'; Location = 'C:\Users\FakeUser\AppData'; File = 'C:\Users\FakeUser\AppData\Local\Temp\dropper.exe' }
+            @{ Case = 'AppData\LocalLow'; Location = 'C:\Users\FakeUser\AppData\LocalLow'; File = 'C:\Users\FakeUser\AppData\LocalLow\Other\x.exe' }
+            @{ Case = 'a network share root'; Location = '\\fakeserver\share'; File = '\\fakeserver\share\Other\x.exe' }
         ) {
             $setup = New-Program 'Fake Setup' $Location $Icon $Uninstall
             Invoke-Origin $File @($setup) | Should -BeNullOrEmpty
@@ -170,6 +173,8 @@ Describe 'Get-BkOrigin' {
             $suiteOnly = New-Program 'Fake Suite' 'C:\Program Files\FakeVendor\Suite' $null '"C:\Program Files\FakeVendor\Shared\unins000.exe"'
             Invoke-Origin 'C:\Program Files\FakeVendor\Shared\otherproduct.exe' @($suiteOnly) | Should -BeNullOrEmpty
             $broadLocation = New-Program 'Fake Fallback' 'C:\Program Files' $null '"C:\Program Files\FakeFallback\unins000.exe"'
+            $share = New-Program 'Fake Share' '\\fakeserver\share\FakeTool'
+            (Invoke-Origin '\\fakeserver\share\FakeTool\x.exe' @($share)).Name | Should -BeExactly 'Fake Share'
             (Invoke-Origin 'C:\Program Files\FakeFallback\x.exe' @($broadLocation)).MatchedBy | Should -BeExactly 'UninstallString'
         }
 

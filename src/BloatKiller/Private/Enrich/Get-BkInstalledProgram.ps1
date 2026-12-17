@@ -43,8 +43,9 @@ function Get-BkInstalledProgram {
                 continue
             }
             $values = $key.Values
-            $name = ConvertTo-BkTextOrNull ([string]$values['DisplayName'])
-            if ($null -eq $name -or $null -ne (ConvertTo-BkTextOrNull ([string]$values['ParentKeyName']))) {
+            $text = { param([string] $Name) ConvertTo-BkTextOrNull ([string]$values[$Name]) }
+            $name = & $text 'DisplayName'
+            if ($null -eq $name -or $null -ne (& $text 'ParentKeyName')) {
                 continue
             }
             $installDate = $null
@@ -55,12 +56,12 @@ function Get-BkInstalledProgram {
             [pscustomobject]@{
                 PSTypeName      = 'BloatKiller.InstalledProgram'
                 Name            = $name
-                Publisher       = ConvertTo-BkTextOrNull ([string]$values['Publisher'])
-                Version         = ConvertTo-BkTextOrNull ([string]$values['DisplayVersion'])
+                Publisher       = & $text 'Publisher'
+                Version         = & $text 'DisplayVersion'
                 InstallDate     = $installDate
-                InstallLocation = ConvertTo-BkTextOrNull ([string]$values['InstallLocation'])
-                DisplayIcon     = ConvertTo-BkTextOrNull ([string]$values['DisplayIcon'])
-                UninstallString = ConvertTo-BkTextOrNull ([string]$values['UninstallString'])
+                InstallLocation = & $text 'InstallLocation'
+                DisplayIcon     = & $text 'DisplayIcon'
+                UninstallString = & $text 'UninstallString'
                 Scope           = $root.Scope
                 Is32Bit         = $root.Is32Bit
                 IsMsi           = ([string]$values['WindowsInstaller']) -eq '1'
