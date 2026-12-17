@@ -42,6 +42,23 @@ Describe 'Get-BkProcessOwner' {
         Should -Invoke Invoke-CimMethod -ModuleName BloatKiller -Times 0 -Exactly
     }
 
+    It 'returns nothing when the process exits during the call' {
+        Mock -CommandName Invoke-CimMethod -ModuleName BloatKiller -MockWith { throw 'Not found' }
+        $script:Lookups = 0
+        Mock -CommandName Get-BkCimInstance -ModuleName BloatKiller -MockWith { $script:Lookups++; if ($script:Lookups -eq 1) { $script:FakeProcess } }
+        Invoke-Owner | Should -BeNullOrEmpty
+    }
+
+    It 'passes the error on when the process is still there' {
+        Mock -CommandName Invoke-CimMethod -ModuleName BloatKiller -MockWith { throw 'Fake CIM failure' }
+        { Invoke-Owner } | Should -Throw '*Fake CIM failure*'
+    }
+
+    It 'throws when Windows gives no user name' {
+        Mock -CommandName Invoke-CimMethod -ModuleName BloatKiller -MockWith { [pscustomobject]@{ ReturnValue = 0; Domain = 'FAKEDOM'; User = '' } }
+        { Invoke-Owner } | Should -Throw '*process 4242 (no user name)*'
+    }
+
     It 'throws, naming the code, when Windows will not say' {
         Mock -CommandName Invoke-CimMethod -ModuleName BloatKiller -MockWith { [pscustomobject]@{ ReturnValue = 2; Domain = $null; User = $null } }
         { Invoke-Owner } | Should -Throw '*process 4242 (GetOwner returned 2)*'

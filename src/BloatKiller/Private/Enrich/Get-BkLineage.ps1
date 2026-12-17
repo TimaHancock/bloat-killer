@@ -11,10 +11,15 @@ function Get-BkLineage {
         Ancestors run from the oldest known ancestor down to the parent. The
         chain stops, with ParentMissing $true, when the parent's ID isn't in
         the list (it has exited) or belongs to a process that started after
-        the child (Windows reused the ID). An unknown start time on either
-        side is trusted. ID 0 and a loop also end the chain. Children are the
-        processes whose parent ID is this one and that started after it (or
-        whose times are unknown).
+        any process below it in the chain (Windows reused the ID; compared
+        with the earliest start time known so far, so an unknown time in the
+        middle can't let a reused ID through). An unknown start time is
+        otherwise trusted (Test-BkStartedInOrder). ID 0 and a genuine loop
+        (bad data) end the chain without ParentMissing. Children are the
+        processes whose parent ID is this one and that started at or after it
+        (or whose times are unknown), the same rule as the collector's
+        ChildCount. Each ancestor and child carries its command line, so the
+        card can show what started what and how.
 
     .PARAMETER ProcessId
         The process to describe.
@@ -50,20 +55,16 @@ function Get-BkLineage {
         return $null
     }
 
-    $refOf = {
+    $newProcessRef = {
         param([psobject] $Item)
         [pscustomobject]@{
-            PSTypeName = 'BloatKiller.ProcessRef'
-            ProcessId  = [int]$Item.ProcessId
-            Name       = $Item.Name
-            Path       = $Item.Path
-            StartTime  = $Item.StartTime
+            PSTypeName  = 'BloatKiller.ProcessRef'
+            ProcessId   = [int]$Item.ProcessId
+            Name        = $Item.Name
+            Path        = $Item.Path
+            CommandLine = $Item.CommandLine
+            StartTime   = $Item.StartTime
         }
-    }
-    # A process that started after the child can't be its parent.
-    $startedBefore = {
-        param([psobject] $Parent, [psobject] $Child)
-        $null -eq $Parent.StartTime -or $null -eq $Child.StartTime -or $Parent.StartTime -le $Child.StartTime
     }
 
     $self = $byId[$ProcessId]
@@ -71,25 +72,34 @@ function Get-BkLineage {
     $seen = @{ $ProcessId = $true }
     $parentMissing = $false
     $current = $self
+    $earliest = $self.StartTime    # earliest known start time in the chain so far
     while ($true) {
         $parentId = [int]$current.ParentProcessId
-        if ($parentId -eq 0 -or $seen.ContainsKey($parentId)) {
+        if ($parentId -eq 0) {
             break
         }
         $parent = $byId[$parentId]
-        if ($null -eq $parent -or -not (& $startedBefore $parent $current)) {
+        # Checked before the loop guard: a "loop" through a later process is
+        # a reused ID, so the real parent is missing.
+        if ($null -eq $parent -or -not (Test-BkStartedInOrder -Earlier $parent.StartTime -Later $earliest)) {
             $parentMissing = $true
             break
         }
-        $ancestors.Insert(0, (& $refOf $parent))
+        if ($seen.ContainsKey($parentId)) {
+            break
+        }
+        $ancestors.Insert(0, (& $newProcessRef $parent))
         $seen[$parentId] = $true
+        if ($null -ne $parent.StartTime -and ($null -eq $earliest -or $parent.StartTime -lt $earliest)) {
+            $earliest = $parent.StartTime
+        }
         $current = $parent
     }
 
     $children = @($byId.Values |
-            Where-Object { [int]$_.ParentProcessId -eq $ProcessId -and [int]$_.ProcessId -ne $ProcessId -and (& $startedBefore $self $_) } |
+            Where-Object { [int]$_.ParentProcessId -eq $ProcessId -and [int]$_.ProcessId -ne $ProcessId -and (Test-BkStartedInOrder -Earlier $self.StartTime -Later $_.StartTime) } |
             Sort-Object -Property { [int]$_.ProcessId } |
-            ForEach-Object { & $refOf $_ })
+            ForEach-Object { & $newProcessRef $_ })
 
     [pscustomobject]@{
         PSTypeName    = 'BloatKiller.Lineage'

@@ -11,7 +11,8 @@ function Get-BkCimInstance {
             Get-BkCimInstance.
 
         Errors are always terminating (-ErrorAction Stop) so a failed query is
-        never mistaken for "no results".
+        never mistaken for "no results". CIM method calls (such as GetOwner in
+        Get-BkProcessOwner) live in their own adapters.
 
     .PARAMETER ClassName
         The CIM class to query, for example Win32_Process.

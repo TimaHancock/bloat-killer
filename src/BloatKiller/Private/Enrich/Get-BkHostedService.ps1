@@ -5,11 +5,12 @@ function Get-BkHostedService {
 
     .DESCRIPTION
         The "For svchost" section of the context card (PLAN.md section 4.1): it
-        turns "svchost.exe uses 1 GB" into named services. Read the other way,
-        it gives a service its process, so the card can show that process's CPU
-        and memory. No system access: it reads the scan's service list.
+        turns "svchost.exe uses 1 GB" into named services. No system access: it
+        reads the scan's service list. (The card joins the other way itself: a
+        service's ProcessId finds its process, for CPU and memory.)
 
-        Process ID 0 (a stopped service has no process) matches nothing.
+        A stopped service has no process (ProcessId $null): $null or 0 matches
+        nothing.
 
     .PARAMETER ProcessId
         The process.
@@ -28,7 +29,8 @@ function Get-BkHostedService {
     [OutputType('BloatKiller.Service')]
     param(
         [Parameter(Mandatory = $true)]
-        [int] $ProcessId,
+        [AllowNull()]
+        [Nullable[int]] $ProcessId,
 
         [Parameter(Mandatory = $true)]
         [AllowNull()]
@@ -36,8 +38,8 @@ function Get-BkHostedService {
         [psobject[]] $Service
     )
 
-    if ($ProcessId -eq 0) {
+    if (-not $ProcessId) {    # $null or 0: no process
         return
     }
-    @($Service | Where-Object { $null -ne $_ -and [int]$_.ProcessId -eq $ProcessId }) | Sort-Object -Property Name
+    @($Service | Where-Object { $null -ne $_ -and $null -ne $_.ProcessId -and [int]$_.ProcessId -eq $ProcessId }) | Sort-Object -Property Name
 }

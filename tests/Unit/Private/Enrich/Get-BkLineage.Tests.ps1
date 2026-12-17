@@ -11,7 +11,7 @@ BeforeAll {
         param([int] $Id, [int] $ParentId, [string] $Name, [object] $Minutes)
         $start = $null
         if ($null -ne $Minutes) { $start = $script:Boot.AddMinutes($Minutes) }
-        [pscustomobject]@{ ProcessId = $Id; ParentProcessId = $ParentId; Name = $Name; Path = "C:\Fake\$Name"; StartTime = $start }
+        [pscustomobject]@{ ProcessId = $Id; ParentProcessId = $ParentId; Name = $Name; Path = "C:\Fake\$Name"; CommandLine = "C:\Fake\$Name /fake"; StartTime = $start }
     }
     function Invoke-Lineage {
         param([int] $Id, [object[]] $List)
@@ -52,11 +52,13 @@ Describe 'Get-BkLineage' {
             @($Result.Children.ProcessId) | Should -Be @(850, 900)
         }
 
-        It 'describes each with ID, name, path and start time' {
+        It 'describes each with ID, name, path, command line and start time' {
             $parent = $Result.Ancestors[-1]
             $parent.PSObject.TypeNames[0] | Should -Be 'BloatKiller.ProcessRef'
+            $parent.PSObject.Properties.Name | Should -Be @('ProcessId', 'Name', 'Path', 'CommandLine', 'StartTime')
             $parent.ProcessId | Should -Be 700
             $parent.Path | Should -BeExactly 'C:\Fake\fakehost.exe'
+            $parent.CommandLine | Should -BeExactly 'C:\Fake\fakehost.exe /fake'
             $parent.StartTime | Should -Be $Boot.AddMinutes(3)
         }
 
@@ -93,6 +95,21 @@ Describe 'Get-BkLineage' {
         $result = Invoke-Lineage 20 $list
         @($result.Ancestors.Name) | Should -Be @('FakeB.exe')
         $result.ParentMissing | Should -BeExactly $false
+    }
+
+    It 'treats a loop through a later process as a reused ID, not bad data' {
+        # B (30) is A's child and got the ID of A's exited parent.
+        $list = @((New-Proc 20 30 'FakeA.exe' 5), (New-Proc 30 20 'FakeB.exe' 9))
+        $result = Invoke-Lineage 30 $list
+        @($result.Ancestors.Name) | Should -Be @('FakeA.exe')
+        $result.ParentMissing | Should -BeExactly $true
+    }
+
+    It 'does not let an unknown time in the middle pass a reused ID further up' {
+        $list = @((New-Proc 20 30 'FakeChild.exe' 5), (New-Proc 30 40 'FakeMiddle.exe' $null), (New-Proc 40 0 'FakeLater.exe' 9))
+        $result = Invoke-Lineage 20 $list
+        @($result.Ancestors.Name) | Should -Be @('FakeMiddle.exe')
+        $result.ParentMissing | Should -BeExactly $true
     }
 
     It 'returns nothing for a process not in the list' {

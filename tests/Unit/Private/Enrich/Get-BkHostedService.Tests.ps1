@@ -25,7 +25,7 @@ Describe 'Get-BkHostedService' {
             [pscustomobject]@{ Name = 'FakeZeta'; ProcessId = 1234 }
             [pscustomobject]@{ Name = 'FakeAlpha'; ProcessId = 1234 }
             [pscustomobject]@{ Name = 'FakeOther'; ProcessId = 5678 }
-            [pscustomobject]@{ Name = 'FakeStopped'; ProcessId = 0 }
+            [pscustomobject]@{ Name = 'FakeStopped'; ProcessId = $null }
         )
     }
 
@@ -33,7 +33,8 @@ Describe 'Get-BkHostedService' {
         @((Invoke-Hosted 1234 $Services).Name) | Should -Be @('FakeAlpha', 'FakeZeta')
     }
 
-    It 'lists none for ID 0, which stopped services share' {
+    It 'lists none for a stopped service''s missing process ID, or 0' {
+        @(InModuleScope BloatKiller -Parameters @{ L = $Services } { param($L) Get-BkHostedService -ProcessId $null -Service $L }).Count | Should -Be 0
         (Invoke-Hosted 0 $Services).Count | Should -Be 0
     }
 
