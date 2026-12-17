@@ -3,6 +3,11 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.9.0] - Unreleased
+
+### Added
+- Origin for the context card: `Get-BkInstalledProgram` lists installed programs from the three Uninstall keys (as Settings > Apps shows them: name, publisher, version, install date, folder, machine or user, MSI, hidden). `Get-BkOrigin` finds the program or Store package that owns a file: the deepest matching program folder (install location, else icon, else uninstaller folder), never a folder too broad to mean anything (Windows, Program Files, your profile). Not called by the scan; `Get-BloatInfo` will, in PR 015 (PR 012).
+
 ## [0.8.0] - Unreleased
 
 ### Added

@@ -108,7 +108,7 @@ Two functions, so the matching is a pure function tested with plain lists, and t
 | Severity | Finding | Change to plan |
 |---|---|---|
 | Medium | Prefix matching `C:\Program Files\FakeVendor` would also claim `C:\Program Files\FakeVendor2\x.exe` | Compare with a trailing `\` |
-| Low | `DisplayIcon` carries an icon index (`"C:\x\app.exe",0`) | Strip `,N` before taking the folder |
+| Low | `DisplayIcon` carries an icon index (`"C:\x\app.exe",0`) | Strip `,N` before taking the folder. (Dropped in implementation: the folder ends at the last `\`, so the index never matters; a mutation check proved the strip did nothing) |
 | Low | Values can have quotes, `%VARIABLES%`, a trailing `\` | Normalised with `ConvertTo-BkExpandedPath` |
 
 ### 3. Tests

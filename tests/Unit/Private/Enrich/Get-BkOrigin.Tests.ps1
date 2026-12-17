@@ -1,0 +1,166 @@
+<#
+    Tests for Get-BkOrigin (no system access: it matches against the list it
+    is given). Programs and paths are made up; the folders that count as
+    "too broad" come from environment variables set to fake folders here.
+#>
+
+BeforeAll {
+    $script:ManifestPath = Join-Path -Path $PSScriptRoot -ChildPath '..\..\..\..\src\BloatKiller\BloatKiller.psd1'
+    Import-Module -Name $ManifestPath -Force -ErrorAction Stop
+
+    function New-Program {
+        param([string] $Name, [string] $InstallLocation, [string] $DisplayIcon, [string] $UninstallString)
+        [pscustomobject]@{
+            Name = $Name; Publisher = "$Name Inc"; Version = '1.0'; InstallDate = (New-Object -TypeName DateTime -ArgumentList 2026, 3, 1)
+            InstallLocation = $InstallLocation; DisplayIcon = $DisplayIcon; UninstallString = $UninstallString
+            Scope = 'Machine'; Is32Bit = $false; IsMsi = $false; IsHidden = $false; Source = "HKLM:\Fake\$Name"
+        }
+    }
+
+    function Invoke-Origin {
+        param([string] $Path, [object[]] $Program)
+        InModuleScope BloatKiller -Parameters @{ P = $Path; L = @($Program) } {
+            param($P, $L)
+            Get-BkOrigin -Path $P -Program $L
+        }
+    }
+}
+
+AfterAll {
+    Remove-Module -Name BloatKiller -Force -ErrorAction SilentlyContinue
+}
+
+Describe 'Get-BkOrigin' {
+    BeforeAll {
+        $script:Saved = @{}
+        $fake = @{
+            SystemRoot = 'C:\FakeWin'; ProgramFiles = 'C:\Program Files'; 'ProgramFiles(x86)' = 'C:\Program Files (x86)'; ProgramW6432 = 'C:\Program Files'
+            ProgramData = 'C:\ProgramData'; USERPROFILE = 'C:\Users\FakeUser'; LOCALAPPDATA = 'C:\Users\FakeUser\AppData\Local'; APPDATA = 'C:\Users\FakeUser\AppData\Roaming'
+        }
+        foreach ($name in $fake.Keys) {
+            $script:Saved[$name] = [Environment]::GetEnvironmentVariable($name)
+            [Environment]::SetEnvironmentVariable($name, $fake[$name])
+        }
+    }
+
+    AfterAll {
+        foreach ($name in $script:Saved.Keys) {
+            [Environment]::SetEnvironmentVariable($name, $script:Saved[$name])
+        }
+    }
+
+    Context 'Store packages' {
+        It 'names the package from a WindowsApps folder' {
+            $origin = Invoke-Origin 'C:\Program Files\WindowsApps\Contoso.FakeChat_1.2.3.0_x64__8fakepub01\bin\tray.exe' @()
+            $origin.Kind | Should -BeExactly 'StorePackage'
+            $origin.Name | Should -BeExactly 'Contoso.FakeChat'
+            $origin.Version | Should -BeExactly '1.2.3.0'
+            $origin.PackageFullName | Should -BeExactly 'Contoso.FakeChat_1.2.3.0_x64__8fakepub01'
+            $origin.InstallLocation | Should -BeExactly 'C:\Program Files\WindowsApps\Contoso.FakeChat_1.2.3.0_x64__8fakepub01'
+            $origin.MatchedBy | Should -BeExactly 'PackageFolder'
+            $origin.Scope | Should -BeNullOrEmpty
+        }
+
+        It 'names a SystemApps package without a version' {
+            $origin = Invoke-Origin 'C:\FakeWin\SystemApps\Contoso.FakeShell_8fakepub01\host.exe' @()
+            $origin.Name | Should -BeExactly 'Contoso.FakeShell'
+            $origin.Version | Should -BeNullOrEmpty
+        }
+
+        It 'takes the package even when a program claims the same folder' {
+            $broad = New-Program 'Fake Apps' 'C:\Program Files\WindowsApps'
+            (Invoke-Origin 'C:\Program Files\WindowsApps\Contoso.FakeChat_1.2.3.0_x64__8fakepub01\tray.exe' @($broad)).Kind | Should -BeExactly 'StorePackage'
+        }
+
+        It 'ignores a folder name that is not a package name' {
+            Invoke-Origin 'C:\Program Files\WindowsApps\NotAPackage\x.exe' @() | Should -BeNullOrEmpty
+        }
+    }
+
+    Context 'installed programs' {
+        BeforeAll {
+            $script:Suite = New-Program 'Fake Suite' 'C:\Program Files\FakeVendor\'
+            $script:Updater = New-Program 'Fake Updater' '"C:\Program Files\FakeVendor\Updater"'
+            $script:IconOnly = New-Program 'Fake Icon' $null '"C:\Program Files\FakeIcon\app.exe",-101'
+            $script:UninstallOnly = New-Program 'Fake Uninst' $null $null '"C:\Program Files\FakeUninst\uninstall.exe" /S'
+            $script:Msi = New-Program 'Fake Msi' $null $null 'MsiExec.exe /X{11111111-AAAA-BBBB-CCCC-222222222222}'
+            $script:MsiFull = New-Program 'Fake Msi Full' $null $null 'C:\FakeWin\System32\MsiExec.exe /X{33333333-AAAA-BBBB-CCCC-444444444444}'
+            $script:Broad = New-Program 'Fake Broad' 'C:\Program Files'
+            $script:All = @($Suite, $Updater, $IconOnly, $UninstallOnly, $Msi, $MsiFull, $Broad)
+        }
+
+        It 'matches the program whose folder holds the file, with its details' {
+            $origin = Invoke-Origin 'C:\Program Files\FakeVendor\bin\suite.exe' $All
+            $origin.Kind | Should -BeExactly 'Program'
+            $origin.Name | Should -BeExactly 'Fake Suite'
+            $origin.Publisher | Should -BeExactly 'Fake Suite Inc'
+            $origin.Version | Should -BeExactly '1.0'
+            $origin.InstallDate | Should -Be (New-Object -TypeName DateTime -ArgumentList 2026, 3, 1)
+            $origin.InstallLocation | Should -BeExactly 'C:\Program Files\FakeVendor'
+            $origin.Scope | Should -BeExactly 'Machine'
+            $origin.IsMsi | Should -BeExactly $false
+            $origin.MatchedBy | Should -BeExactly 'InstallLocation'
+            $origin.Source | Should -BeExactly 'HKLM:\Fake\Fake Suite'
+        }
+
+        It 'prefers the deeper folder' {
+            (Invoke-Origin 'C:\Program Files\FakeVendor\Updater\upd.exe' $All).Name | Should -BeExactly 'Fake Updater'
+            (Invoke-Origin 'C:\Program Files\FakeVendor\Updater\upd.exe' @($Updater, $Suite)).Name | Should -BeExactly 'Fake Updater'
+        }
+
+        It 'ignores case' {
+            (Invoke-Origin 'c:\program files\fakevendor\SUITE.EXE' $All).Name | Should -BeExactly 'Fake Suite'
+        }
+
+        It 'does not let a folder claim a sibling with a longer name' {
+            Invoke-Origin 'C:\Program Files\FakeVendor2\x.exe' $All | Should -BeNullOrEmpty
+        }
+
+        It 'falls back to the icon''s folder, ignoring the icon index' {
+            $origin = Invoke-Origin 'C:\Program Files\FakeIcon\helper.exe' $All
+            $origin.Name | Should -BeExactly 'Fake Icon'
+            $origin.MatchedBy | Should -BeExactly 'DisplayIcon'
+            $origin.InstallLocation | Should -BeExactly 'C:\Program Files\FakeIcon'
+        }
+
+        It 'falls back to the uninstaller''s folder' {
+            $origin = Invoke-Origin 'C:\Program Files\FakeUninst\svc\svc.exe' $All
+            $origin.Name | Should -BeExactly 'Fake Uninst'
+            $origin.MatchedBy | Should -BeExactly 'UninstallString'
+        }
+
+        It 'never matches a folder too broad to mean anything: <Case>' -ForEach @(
+            @{ Case = 'Program Files as a location'; File = 'C:\Program Files\Other\x.exe' }
+            @{ Case = 'MsiExec in System32 as the uninstaller'; File = 'C:\FakeWin\System32\fake.exe' }
+            @{ Case = 'a bare uninstaller name'; File = 'C:\Fake\Elsewhere\x.exe' }
+        ) {
+            Invoke-Origin $File $All | Should -BeNullOrEmpty
+        }
+
+        It 'never matches a drive root or a profile folder' {
+            $root = New-Program 'Fake Root' 'D:\'
+            $profileApp = New-Program 'Fake Profile' 'C:\Users\FakeUser\AppData\Local'
+            Invoke-Origin 'D:\Tools\x.exe' @($root) | Should -BeNullOrEmpty
+            Invoke-Origin 'C:\Users\FakeUser\AppData\Local\Other\x.exe' @($profileApp) | Should -BeNullOrEmpty
+        }
+
+        It 'at the same depth, prefers a location over an icon, then the name' {
+            $byIcon = New-Program 'A Icon' $null 'C:\Program Files\FakeSame\a.exe'
+            $byLocation = New-Program 'Z Location' 'C:\Program Files\FakeSame'
+            (Invoke-Origin 'C:\Program Files\FakeSame\x.exe' @($byIcon, $byLocation)).Name | Should -BeExactly 'Z Location'
+            $other = New-Program 'B Location' 'C:\Program Files\FakeSame'
+            (Invoke-Origin 'C:\Program Files\FakeSame\x.exe' @($byLocation, $other)).Name | Should -BeExactly 'B Location'
+        }
+
+        It 'returns nothing when no program owns the file' {
+            Invoke-Origin 'C:\Fake\Elsewhere\x.exe' $All | Should -BeNullOrEmpty
+            Invoke-Origin 'C:\Fake\Elsewhere\x.exe' @() | Should -BeNullOrEmpty
+        }
+
+        It 'returns BloatKiller.Origin with properties in the planned order' {
+            $origin = Invoke-Origin 'C:\Program Files\FakeVendor\suite.exe' $All
+            $origin.PSObject.TypeNames[0] | Should -Be 'BloatKiller.Origin'
+            $origin.PSObject.Properties.Name | Should -Be @('Kind', 'Name', 'Publisher', 'Version', 'InstallDate', 'InstallLocation', 'Scope', 'IsMsi', 'PackageFullName', 'MatchedBy', 'Source')
+        }
+    }
+}

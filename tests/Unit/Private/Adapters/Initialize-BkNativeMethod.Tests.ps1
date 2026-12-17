@@ -8,7 +8,7 @@
 Describe 'Initialize-BkNativeMethod' {
     It 'tries a blocked compile once, then repeats the same error' {
         $manifest = Join-Path -Path $PSScriptRoot -ChildPath '..\..\..\..\src\BloatKiller\BloatKiller.psd1'
-        $result = Start-Job -ArgumentList (Resolve-Path -LiteralPath $manifest).Path -ScriptBlock {
+        $job = Start-Job -ArgumentList (Resolve-Path -LiteralPath $manifest).Path -ScriptBlock {
             param($Manifest)
             $module = Import-Module -Name $Manifest -PassThru -ErrorAction Stop
             & $module {
@@ -19,7 +19,15 @@ Describe 'Initialize-BkNativeMethod' {
                 }
                 [pscustomobject]@{ Calls = $script:addTypeCalls; Errors = @($errors) }
             }
-        } | Receive-Job -Wait -AutoRemoveJob
+        }
+        # A stuck job must fail the test, not hang the whole suite.
+        if (-not (Wait-Job -Job $job -Timeout 120)) {
+            Stop-Job -Job $job
+            Remove-Job -Job $job -Force
+            throw 'The fresh PowerShell process did not finish within 120 s.'
+        }
+        $result = Receive-Job -Job $job
+        Remove-Job -Job $job
 
         $result.Calls | Should -Be 1
         $result.Errors.Count | Should -Be 2
