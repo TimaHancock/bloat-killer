@@ -58,5 +58,130 @@
         </ListEntries>
       </ListControl>
     </View>
+    <View>
+      <!-- The context card (Get-BloatInfo): one line or short block per section. -->
+      <Name>BloatKiller.InfoCard</Name>
+      <ViewSelectedBy>
+        <TypeName>BloatKiller.InfoCard</TypeName>
+      </ViewSelectedBy>
+      <ListControl>
+        <ListEntries>
+          <ListEntry>
+            <ListItems>
+              <ListItem>
+                <PropertyName>Kind</PropertyName>
+              </ListItem>
+              <ListItem>
+                <PropertyName>Name</PropertyName>
+              </ListItem>
+              <ListItem>
+                <Label>File</Label>
+                <ScriptBlock>if ($_.File -and $_.File.Path) { $_.File.Path } else { '(not known: no path, or it could not be placed)' }</ScriptBlock>
+              </ListItem>
+              <ListItem>
+                <Label>Identity</Label>
+                <ScriptBlock>if ($_.File) { (@($_.File.Description, $_.File.Company, $_.File.Version) | Where-Object { $_ }) -join ' | ' }</ScriptBlock>
+              </ListItem>
+              <ListItem>
+                <Label>Signature</Label>
+                <ScriptBlock>if ($_.File -and $_.File.SignatureStatus) { if ($_.File.Signer) { '{0}, signed by {1}' -f $_.File.SignatureStatus, $_.File.Signer } else { [string]$_.File.SignatureStatus } }</ScriptBlock>
+              </ListItem>
+              <ListItem>
+                <Label>SHA256</Label>
+                <ScriptBlock>if ($_.File) { $_.File.Sha256 }</ScriptBlock>
+              </ListItem>
+              <ListItem>
+                <Label>Origin</Label>
+                <ScriptBlock>
+                  $o = $_.Origin
+                  if (-not $o) { 'No installed program or Store package found' }
+                  else { $text = (@($o.Name, $o.Version) | Where-Object { $_ }) -join ' '; if ($o.Publisher) { $text += " ($($o.Publisher))" }; '{0}; {1}, {2}' -f $text, $o.Kind, $o.Scope }
+                </ScriptBlock>
+              </ListItem>
+              <ListItem>
+                <Label>How it starts</Label>
+                <ScriptBlock>
+                  $s = $_.StartMethods
+                  $runs = @{}
+                  foreach ($r in @($_.TaskRuns)) { if ($r) { $runs[$r.Task] = $r } }
+                  $lines = @(
+                    foreach ($x in @($s.Services)) { if ($x) { 'Service {0} ({1}, as {2})' -f $x.Name, $x.StartType, $x.Account } }
+                    foreach ($x in @($s.StartupItems)) { if ($x) { 'Startup {0} ({1}, {2})' -f $x.Name, $x.Location, $(if ($x.IsEnabled) { 'enabled' } else { 'disabled' }) } }
+                    foreach ($x in @($s.ScheduledTasks)) {
+                      if ($x) {
+                        $r = $runs[$x.FullName]
+                        $when = if ($r -and $r.RunInfo) { '; last run {0}, {1}; next {2}' -f $(if ($r.RunInfo.LastRunTime) { $r.RunInfo.LastRunTime } else { 'never' }), $(if ($r.RunInfo.LastResultMeaning) { $r.RunInfo.LastResultMeaning } else { $r.RunInfo.LastResultHex }), $(if ($r.RunInfo.NextRunTime) { $r.RunInfo.NextRunTime } else { 'none' }) } elseif ($r) { '; ' + $r.Error } else { '' }
+                        'Task {0} ({1}{2})' -f $x.FullName, $x.State, $when
+                      }
+                    }
+                  )
+                  if ($lines.Count -eq 0) { 'No start entry found: started by its parent or by hand' } else { $lines -join "`n" }
+                </ScriptBlock>
+              </ListItem>
+              <ListItem>
+                <Label>Running</Label>
+                <ScriptBlock>
+                  $lines = @(foreach ($c in @($_.Processes)) {
+                    if ($c) {
+                      $p = $c.Process
+                      $who = if ($c.Owner) { $c.Owner } else { "owner unknown: $($c.OwnerError)" }
+                      $up = if ($p.Uptime) { ' up {0:%d}d {0:hh}h{0:mm}' -f $p.Uptime } else { '' }
+                      'PID {0}: CPU {1}% now, {2}% average; {3} MB private;{4}; {5}' -f $p.ProcessId, $p.CpuPercent, $p.CpuAveragePercent, $p.PrivateMB, $up, $who
+                    }
+                  })
+                  if ($lines.Count -eq 0) { 'Not running' } else { $lines -join "`n" }
+                </ScriptBlock>
+              </ListItem>
+              <ListItem>
+                <Label>Lineage</Label>
+                <ScriptBlock>
+                  $lines = @(foreach ($c in @($_.Processes)) {
+                    if ($c -and $c.Lineage) {
+                      $chain = @($c.Lineage.Ancestors | ForEach-Object { $_.Name }) + $c.Process.Name
+                      $start = if ($c.Lineage.ParentMissing) { '(parent exited) > ' } else { '' }
+                      'PID {0}: {1}{2}; {3} children' -f $c.Process.ProcessId, $start, ($chain -join ' > '), @($c.Lineage.Children).Count
+                    }
+                  })
+                  $lines -join "`n"
+                </ScriptBlock>
+              </ListItem>
+              <ListItem>
+                <Label>Network</Label>
+                <ScriptBlock>
+                  $lines = @(foreach ($c in @($_.Processes)) {
+                    if ($c) {
+                      if ($c.Network) {
+                        $listen = @($c.Network.Listening)
+                        $open = @($listen | Where-Object { $_.NetworkReachable })
+                        $remote = @($c.Network.Connections | Where-Object { -not $_.IsLoopback })
+                        'PID {0}: {1} ports listening ({2} open to the network); {3} connections ({4} to other computers)' -f $c.Process.ProcessId, $listen.Count, $open.Count, @($c.Network.Connections).Count, $remote.Count
+                      } else { 'PID {0}: not known: {1}' -f $c.Process.ProcessId, $c.NetworkError }
+                    }
+                  })
+                  $lines -join "`n"
+                </ScriptBlock>
+              </ListItem>
+              <ListItem>
+                <Label>Services inside</Label>
+                <ScriptBlock>
+                  $lines = @(foreach ($c in @($_.Processes)) { if ($c -and @($c.HostedServices).Count -gt 0) { 'PID {0}: {1}' -f $c.Process.ProcessId, (@($c.HostedServices | ForEach-Object { $_.Name }) -join ', ') } })
+                  $lines -join "`n"
+                </ScriptBlock>
+              </ListItem>
+              <ListItem>
+                <PropertyName>KnowledgeBase</PropertyName>
+              </ListItem>
+              <ListItem>
+                <PropertyName>Verdict</PropertyName>
+              </ListItem>
+              <ListItem>
+                <Label>Notes</Label>
+                <ScriptBlock>@($_.Notes) -join "`n"</ScriptBlock>
+              </ListItem>
+            </ListItems>
+          </ListEntry>
+        </ListEntries>
+      </ListControl>
+    </View>
   </ViewDefinitions>
 </Configuration>

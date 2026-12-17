@@ -32,8 +32,10 @@ function Get-BkStartMethod {
         The scan (BloatKiller.ScanResult) the item came from.
 
     .OUTPUTS
-        BloatKiller.StartMethods { ProgramFiles; ViaHostProgram; Services;
-        StartupItems; ScheduledTasks; WmiChecked }
+        BloatKiller.StartMethods { ProgramFiles; MatchedFiles; ViaHostProgram;
+        Services; StartupItems; ScheduledTasks; WmiChecked }. MatchedFiles are
+        the program files used for matching (hosts left out); the card uses
+        them to find running copies the same way.
 
     .EXAMPLE
         $scan = Invoke-BloatScan
@@ -81,6 +83,7 @@ function Get-BkStartMethod {
     [pscustomobject]@{
         PSTypeName     = 'BloatKiller.StartMethods'
         ProgramFiles   = $programFiles
+        MatchedFiles   = [string[]]$ownFiles
         ViaHostProgram = $viaHost
         Services       = @(& $pick $Scan.Services)
         StartupItems   = @(& $pick $Scan.StartupItems)

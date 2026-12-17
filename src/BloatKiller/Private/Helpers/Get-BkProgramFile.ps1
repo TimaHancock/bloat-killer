@@ -23,7 +23,8 @@ function Get-BkProgramFile {
 
     .PARAMETER Item
         A BloatKiller.Process, BloatKiller.Service, BloatKiller.StartupItem or
-        BloatKiller.ScheduledTask from a scan. Anything else is an error.
+        BloatKiller.ScheduledTask from a scan. Anything else is an error
+        (Get-BkItemKind).
 
     .OUTPUTS
         System.String (none, one or several).
@@ -39,17 +40,11 @@ function Get-BkProgramFile {
         [psobject] $Item
     )
 
-    $typeNames = $Item.PSObject.TypeNames
-    $paths = if ($typeNames -contains 'BloatKiller.Process') {
-        $Item.Path
-    } elseif ($typeNames -contains 'BloatKiller.Service') {
-        if ($Item.ServiceDll) { $Item.ServiceDll } else { $Item.ExecutablePath }
-    } elseif ($typeNames -contains 'BloatKiller.StartupItem') {
-        $Item.ExecutablePath
-    } elseif ($typeNames -contains 'BloatKiller.ScheduledTask') {
-        @($Item.Actions) | Where-Object { $null -ne $_ } | ForEach-Object { $_.ExecutablePath }
-    } else {
-        throw "Get-BkProgramFile: not a scan item (process, service, startup entry or scheduled task): $($typeNames[0])."
+    $paths = switch (Get-BkItemKind -Item $Item) {
+        'Process' { $Item.Path }
+        'Service' { if ($Item.ServiceDll) { $Item.ServiceDll } else { $Item.ExecutablePath } }
+        'StartupItem' { $Item.ExecutablePath }
+        'ScheduledTask' { @($Item.Actions) | Where-Object { $null -ne $_ } | ForEach-Object { $_.ExecutablePath } }
     }
 
     $seen = @{}    # PowerShell hashtables ignore case, as Windows paths do

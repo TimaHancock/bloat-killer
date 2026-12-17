@@ -16,8 +16,12 @@ Install-Module PSScriptAnalyzer -Scope CurrentUser -Force
 ## Use
 ```powershell
 Import-Module .\src\BloatKiller\BloatKiller.psd1 -Force
-Get-BloatEnvironment
+Get-BloatEnvironment              # what this computer is, and whether you are admin
+$scan = Invoke-BloatScan          # processes, services, startup entries, scheduled tasks (read-only)
+Get-BloatInfo 'Fake*' -Scan $scan # the context card: what it is, where it came from, how it starts, what it does
 ```
+
+`Get-BloatInfo` without `-Scan` runs a scan first. Everything is read-only: nothing on the computer is changed.
 
 ## Develop
 ```powershell

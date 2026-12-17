@@ -21,7 +21,7 @@ $scan.Services | Where-Object Name -EQ 'FakeService' | Get-BloatInfo -Scan $scan
 | Piece | Kind | Contract |
 |---|---|---|
 | `Get-BloatInfo [-Name] <string[]> [-Scan]` / `-InputObject <item> -Scan` | **Public**, new | A `BloatKiller.InfoCard` per item. By name: matches processes (name), services (name or display name), startup entries (name) and scheduled tasks (name or full path), wildcards allowed; runs `Invoke-BloatScan` once when no `-Scan` is given. A name with no match → an error for that name, the others still run. Running copies of one program (20 `chrome.exe`) give one card. From the pipeline: one card per item, `-Scan` required |
-| `New-BkInfoCard -Item -Scan -Program` | Enrich, new | Builds one card from the enrichers. Never throws for a part that fails: that part is empty and the reason is on the card |
+| `Get-BkInfoCard -Item -Scan -Program` | Enrich, new | Builds one card from the enrichers. Never throws for a part that fails: that part is empty and the reason is on the card |
 | `Get-BkItemKind -Item` | Helper, new | `Process`, `Service`, `StartupItem` or `ScheduledTask` from the row's type; anything else → thrown. `Get-BkProgramFile` uses it too (the second switch on item kind; your helper rule) |
 | `Assert-BkNotWow64 -CommandName` | Helper, new | Throws the "must run in 64-bit PowerShell" message for 32-bit PowerShell on 64-bit Windows. `Invoke-BloatScan` and `Get-BloatInfo` both use it |
 | `Get-BkStartMethod` | changed | adds `MatchedFiles`: the program files it matched on (hosts left out), so the card finds running copies the same way |
@@ -58,7 +58,7 @@ $scan.Services | Where-Object Name -EQ 'FakeService' | Get-BloatInfo -Scan $scan
 | File | Change |
 |---|---|
 | `src/BloatKiller/Public/Get-BloatInfo.ps1` + test | new |
-| `src/BloatKiller/Private/Enrich/New-BkInfoCard.ps1` + test | new |
+| `src/BloatKiller/Private/Enrich/Get-BkInfoCard.ps1` + test | new |
 | `src/BloatKiller/Private/Helpers/Get-BkItemKind.ps1` + test | new; `Get-BkProgramFile` uses it |
 | `src/BloatKiller/Private/Helpers/Assert-BkNotWow64.ps1` + test | new; `Invoke-BloatScan` uses it |
 | `src/BloatKiller/Private/Enrich/Get-BkStartMethod.ps1` + test | `MatchedFiles` |
@@ -75,8 +75,8 @@ $scan.Services | Where-Object Name -EQ 'FakeService' | Get-BloatInfo -Scan $scan
 |---|---|
 | `Get-BkItemKind` | each kind; unknown throws |
 | `Assert-BkNotWow64` (`Test-BkIsWow64` faked) | throws with the command name in 32-bit; nothing in 64-bit |
-| `New-BkInfoCard` (live adapters faked, disk and registry faked to throw) | each section filled for a process, a service in a shared svchost, a startup entry and a task; running copies rule per kind; host program finds no copies; owner, network and task-run failures recorded, rest filled; no program file → no File/Origin; placeholders and notes |
-| `Get-BloatInfo` (`Invoke-BloatScan`, `Get-BkInstalledProgram`, `New-BkInfoCard` faked) | refuses 32-bit; scans once only when no `-Scan`; installed programs read once; name match across kinds with wildcards and display/full names; same program's processes give one card; two names for one item give one card; unknown name → error, others still answered; pipeline gives one card per item |
+| `Get-BkInfoCard` (live adapters faked, disk and registry faked to throw) | each section filled for a process, a service in a shared svchost, a startup entry and a task; running copies rule per kind; host program finds no copies; owner, network and task-run failures recorded, rest filled; no program file → no File/Origin; placeholders and notes |
+| `Get-BloatInfo` (`Invoke-BloatScan`, `Get-BkInstalledProgram`, `Get-BkInfoCard` faked) | refuses 32-bit; scans once only when no `-Scan`; installed programs read once; name match across kinds with wildcards and display/full names; same program's processes give one card; two names for one item give one card; unknown name → error, others still answered; pipeline gives one card per item |
 | Card view | `Format-List` of a made-up card shows each section's key values |
 | Mutation | copies rule per kind; error capture removed; dedupe removed; scan run even with `-Scan`; WOW64 check removed |
 

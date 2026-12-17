@@ -87,6 +87,8 @@ Describe 'Get-BkStartMethod' {
         $task = New-Task '\FakeVendor\Mixed' @('C:\Windows\System32\cmd.exe', 'C:\Program Files\FakeVendor\fakeapp.exe')
         $result = Invoke-StartMethod $task
         $result.ViaHostProgram | Should -BeTrue
+        $result.ProgramFiles | Should -Be @('C:\Windows\System32\cmd.exe', 'C:\Program Files\FakeVendor\fakeapp.exe')
+        $result.MatchedFiles | Should -Be @('C:\Program Files\FakeVendor\fakeapp.exe')
         Get-Names $result.Services | Should -Be @('FakeAppService')
         Get-Names $result.StartupItems | Should -Be @('FakeAppTray')
     }
@@ -108,6 +110,7 @@ Describe 'Get-BkStartMethod' {
         $scan.ScheduledTasks = @($Scan.ScheduledTasks) + $task
         $result = InModuleScope BloatKiller -Parameters @{ Item = $task; Scan = $scan } { param($Item, $Scan) Get-BkStartMethod -Item $Item -Scan $Scan }
         $result.ProgramFiles.Count | Should -Be 0
+        $result.MatchedFiles.Count | Should -Be 0
         $result.ViaHostProgram | Should -BeFalse
         Get-Names $result.ScheduledTasks | Should -Be @('\FakeVendor\Broken')
     }

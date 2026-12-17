@@ -3,6 +3,14 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.13.0] - Unreleased
+
+### Added
+- `Get-BloatInfo`: the context card in the console, for any process, service, startup entry or scheduled task, looked up by name (wildcards, display names and task paths too) or piped from a scan. It shows the file's identity, signature and hash; the installed program it belongs to; every way the same program starts, with when its tasks last ran and run next; each running copy's parent chain, account, CPU and memory, ports and connections, and the services inside a shared svchost. Knowledge base and verdict say "not assessed yet". Runs a scan first unless given one; running copies of one program give one card; a part Windows won't give is left empty with the reason (PR 016).
+
+### Changed
+- `Invoke-BloatScan` and `Get-BloatInfo` share the 32-bit PowerShell refusal (`Assert-BkNotWow64`); the message now names the command. New helper `Get-BkItemKind`, also used by `Get-BkProgramFile`. `Get-BkStartMethod` also gives the files it matched on (PR 016).
+
 ## [0.12.0] - Unreleased
 
 ### Added
