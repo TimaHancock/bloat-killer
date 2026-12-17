@@ -54,11 +54,7 @@ function Invoke-BloatScan {
         [int] $SampleSeconds = 1
     )
 
-    if (Test-BkIsWow64) {
-        throw ('Invoke-BloatScan must run in 64-bit PowerShell. This window is 32-bit (x86), where Windows ' +
-            'redirects registry and Program Files lookups, so the scan would report wrong paths. ' +
-            'Open "Windows PowerShell" or "PowerShell 7" (not the x86 version) and try again.')
-    }
+    Assert-BkNotWow64 -CommandName 'Invoke-BloatScan'
 
     # Category -> collector. The result's property for each is named below.
     $collectors = [ordered]@{

@@ -8,9 +8,7 @@ BeforeAll {
     Import-Module -Name $ManifestPath -Force -ErrorAction Stop
 
     . (Join-Path -Path $PSScriptRoot -ChildPath '..\..\..\Shared\New-BkFakeScanItem.ps1')
-    function New-Task([string] $Name, [string[]] $Paths) {
-        New-BkFakeScanItem 'BloatKiller.ScheduledTask' @{ FullName = $Name; Actions = @($Paths | ForEach-Object { [pscustomobject]@{ Type = 'Exec'; ExecutablePath = $_ } }) }
-    }
+    . (Join-Path -Path $PSScriptRoot -ChildPath '..\..\..\Shared\New-BkFakeTask.ps1')
 
     $app = 'C:\Program Files\FakeVendor\fakeapp.exe'
     $script:Scan = [pscustomobject]@{
@@ -28,8 +26,8 @@ BeforeAll {
             New-BkFakeScanItem 'BloatKiller.StartupItem' @{ Name = 'FakeCmdScript'; ExecutablePath = 'C:\Windows\System32\cmd.exe' }
         )
         ScheduledTasks = @(
-            New-Task '\FakeVendor\Update' @('C:\Program Files\FakeVendor\updater.exe', $app)
-            New-Task '\FakeVendor\Other' @('C:\Program Files\OtherVendor\other.exe')
+            New-BkFakeTask 'Update' @('C:\Program Files\FakeVendor\updater.exe', $app)
+            New-BkFakeTask 'Other' @('C:\Program Files\OtherVendor\other.exe')
             $null
         )
     }
@@ -84,9 +82,11 @@ Describe 'Get-BkStartMethod' {
     }
 
     It 'still matches a task by its own program when another action is a host' {
-        $task = New-Task '\FakeVendor\Mixed' @('C:\Windows\System32\cmd.exe', 'C:\Program Files\FakeVendor\fakeapp.exe')
+        $task = New-BkFakeTask 'Mixed' @('C:\Windows\System32\cmd.exe', 'C:\Program Files\FakeVendor\fakeapp.exe')
         $result = Invoke-StartMethod $task
         $result.ViaHostProgram | Should -BeTrue
+        $result.ProgramFiles | Should -Be @('C:\Windows\System32\cmd.exe', 'C:\Program Files\FakeVendor\fakeapp.exe')
+        $result.MatchedFiles | Should -Be @('C:\Program Files\FakeVendor\fakeapp.exe')
         Get-Names $result.Services | Should -Be @('FakeAppService')
         Get-Names $result.StartupItems | Should -Be @('FakeAppTray')
     }
@@ -103,11 +103,12 @@ Describe 'Get-BkStartMethod' {
     }
 
     It 'lists only the item itself when its program can''t be placed' {
-        $task = New-Task '\FakeVendor\Broken' @()
+        $task = New-BkFakeTask 'Broken' @()
         $scan = $Scan.PSObject.Copy()
         $scan.ScheduledTasks = @($Scan.ScheduledTasks) + $task
         $result = InModuleScope BloatKiller -Parameters @{ Item = $task; Scan = $scan } { param($Item, $Scan) Get-BkStartMethod -Item $Item -Scan $Scan }
         $result.ProgramFiles.Count | Should -Be 0
+        $result.MatchedFiles.Count | Should -Be 0
         $result.ViaHostProgram | Should -BeFalse
         Get-Names $result.ScheduledTasks | Should -Be @('\FakeVendor\Broken')
     }
