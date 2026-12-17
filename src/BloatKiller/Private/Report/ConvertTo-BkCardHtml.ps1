@@ -5,7 +5,8 @@ function ConvertTo-BkCardHtml {
 
     .DESCRIPTION
         The note (Get-BkReportNote) at the top, then one table per card:
-        each section's label beside its text (Get-BkReportSection), line
+        each section's label beside its text (Get-BkReportSection; sections with
+        no text are left out, as in the export), line
         breaks kept. The text comes from the computer (command lines, task
         names, file descriptions) and may hold markup, so every value is
         HTML-encoded, and the page's Content-Security-Policy forbids scripts
@@ -37,7 +38,7 @@ function ConvertTo-BkCardHtml {
     $tables = foreach ($one in $Card) {
         $sections = @(Get-BkReportSection -Card $one -Redact:$Redact)
         $title = ($sections | Where-Object { $_.Label -eq 'Name' }).Text
-        $rows = foreach ($section in $sections) {
+        $rows = foreach ($section in $sections | Where-Object { $_.Text }) {
             '<tr><th>{0}</th><td>{1}</td></tr>' -f (& $encode $section.Label), (& $encode $section.Text)
         }
         "<section><h2>$(& $encode $title)</h2>`n<table>`n$($rows -join "`n")`n</table></section>"

@@ -29,6 +29,14 @@ Describe 'ConvertTo-BkCardHtml' {
         ([regex]::Matches($html, '<tr><th>')).Count | Should -Be 17
     }
 
+    It 'leaves out a section with no text, as the export does' {
+        $card = New-BkFakeCard
+        $card.Notes = @()
+        $html = ConvertTo-Html $card
+        $html | Should -Not -Match '<th>Notes</th>'
+        $html | Should -Match '<th>Signature</th>'
+    }
+
     It 'encodes markup from the computer, so it shows as text and never runs' {
         $card = New-BkFakeCard
         $card.Item.CommandLine = 'fake.exe "<script>alert(1)</script>" & <img src=x onerror=y>'

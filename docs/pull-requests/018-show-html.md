@@ -95,3 +95,15 @@ Every §5 row names a test; mutation list in §5.
 
 ### 4. Performance
 One render per card (already measured: about 6 ms) plus encoding: negligible next to the scan.
+
+## 12. Review fixes
+
+Reviews run: built-in code review (high; fixes in the commit before this one), then standards and spec review by two read-only `reviewer` agents (Sonnet). Nothing was run against your machine. Gates after the fixes: 974 tests green on PowerShell 7 and 5.1, lint clean.
+
+| Finding (review) | Fix |
+|---|---|
+| Standards: no violation of a documented standard | none needed |
+| The page showed sections with no text (an empty Notes), while the text export skips them (spec) | The page leaves out a section with no text, like the export; test, shown to fail without the filter |
+| The plan review promised "noted in help" that each call leaves a new temp file; the help didn't say (spec) | `Show-BloatInfo` help says each call writes a new file and nothing deletes them |
+| An inline comment on the bare `$full` line read like a stray variable (standards, minor) | Comment moved above the line |
+| Left as is: the `.html`/`.htm` path check, the card's `<h2>` heading, the write-failure error, the page's name lookup by the `Name` label, the two similar collect-and-warn blocks in Show-BloatInfo and Export-BloatInfoCard, `Open-BkDocument` as a wrapper (spec, standards judgement calls) | Each is small and tested; the wrapper is the adapter seam tests fake; two callers don't justify a shared helper yet |

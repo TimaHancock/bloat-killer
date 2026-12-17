@@ -8,7 +8,9 @@ function Show-BloatInfo {
         the same sections the console and Export-BloatInfoCard show. The
         page is written to -Path, or by default to a new file
         BloatKiller-cards-<date-time>.html in your temp folder, then opened
-        with your default browser. The file's path is returned.
+        with your default browser. The file's path is returned. Each call
+        writes a new file and nothing deletes them; clear them out of your
+        temp folder when you like.
 
         The page is static: no script runs and nothing is loaded from the
         internet. -Redact takes out your user, computer and domain names,
@@ -82,7 +84,8 @@ function Show-BloatInfo {
             Write-Error -Message "Could not write the page to $full, so nothing is opened: $($_.Exception.Message)"
             return
         }
-        $full    # before opening, so the path is out even if opening fails under -ErrorAction Stop
+        # Output the path before opening, so it is out even if opening fails under -ErrorAction Stop.
+        $full
         try {
             Open-BkDocument -Path $full
         } catch {
