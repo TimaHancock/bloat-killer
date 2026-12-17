@@ -9,7 +9,7 @@
     RootModule           = 'BloatKiller.psm1'
 
     # Semantic version: MAJOR.MINOR.PATCH. Bumped in each PR that changes behaviour.
-    ModuleVersion        = '0.13.0'
+    ModuleVersion        = '0.14.0'
 
     # Unique, permanent ID for this module. Never change it.
     GUID                 = '1cd96e4a-1840-4893-b9f2-f26c6f59a728'
@@ -26,6 +26,7 @@
     # Explicit export list (no wildcards). Every new public command is added here,
     # which makes the change easy to spot in review.
     FunctionsToExport    = @(
+        'Export-BloatInfoCard'
         'Get-BloatEnvironment'
         'Get-BloatInfo'
         'Invoke-BloatScan'

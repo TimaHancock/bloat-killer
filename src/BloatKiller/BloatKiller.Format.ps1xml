@@ -59,7 +59,9 @@
       </ListControl>
     </View>
     <View>
-      <!-- The context card (Get-BloatInfo): one line or short block per section. Unknown values show as ?. -->
+      <!-- The context card (Get-BloatInfo). The text comes from Get-BkCardSection, the one
+           rendering shared with Export-BloatInfoCard; each label asks Get-BkCardSectionText for
+           its section. Both are private, so the call operator runs it inside the module. -->
       <Name>BloatKiller.InfoCard</Name>
       <ViewSelectedBy>
         <TypeName>BloatKiller.InfoCard</TypeName>
@@ -69,178 +71,72 @@
           <ListEntry>
             <ListItems>
               <ListItem>
-                <PropertyName>Kind</PropertyName>
+                <Label>Kind</Label>
+                <ScriptBlock>&amp; (Get-Module -Name BloatKiller | Select-Object -First 1) Get-BkCardSectionText -Card $_ -Label 'Kind'</ScriptBlock>
               </ListItem>
               <ListItem>
-                <PropertyName>Name</PropertyName>
+                <Label>Name</Label>
+                <ScriptBlock>&amp; (Get-Module -Name BloatKiller | Select-Object -First 1) Get-BkCardSectionText -Card $_ -Label 'Name'</ScriptBlock>
               </ListItem>
               <ListItem>
                 <Label>Command</Label>
-                <ScriptBlock>
-                  $i = $_.Item
-                  switch ($_.Kind) {
-                    'Process' { $i.CommandLine }
-                    'Service' { $i.BinaryPath }
-                    'StartupItem' { $i.Command }
-                    'ScheduledTask' { (@($i.Actions) | Where-Object { $_ } | ForEach-Object { $_.Command }) -join "`n" }
-                  }
-                </ScriptBlock>
+                <ScriptBlock>&amp; (Get-Module -Name BloatKiller | Select-Object -First 1) Get-BkCardSectionText -Card $_ -Label 'Command'</ScriptBlock>
               </ListItem>
               <ListItem>
                 <Label>File</Label>
-                <ScriptBlock>
-                  if ($_.File -and $_.File.Path) { $_.File.Path }
-                  elseif ($_.StartMethods.ViaHostProgram) { '(runs through a host program: the Command says what runs)' }
-                  else { '(not known: no path, or it could not be placed)' }
-                </ScriptBlock>
+                <ScriptBlock>&amp; (Get-Module -Name BloatKiller | Select-Object -First 1) Get-BkCardSectionText -Card $_ -Label 'File'</ScriptBlock>
               </ListItem>
               <ListItem>
                 <Label>Identity</Label>
-                <ScriptBlock>
-                  $f = $_.File
-                  if ($f) {
-                    $text = (@($f.Description, $f.Product, $f.Company, $f.Version) | Where-Object { $_ }) -join ' | '
-                    if ($f.OriginalFilename -and $f.FileName -and $f.OriginalFilename -ne $f.FileName) { $text += " | built as $($f.OriginalFilename)" }
-                    $text
-                  }
-                </ScriptBlock>
+                <ScriptBlock>&amp; (Get-Module -Name BloatKiller | Select-Object -First 1) Get-BkCardSectionText -Card $_ -Label 'Identity'</ScriptBlock>
               </ListItem>
               <ListItem>
                 <Label>File dates</Label>
-                <ScriptBlock>if ($_.File -and $_.File.Exists) { 'created {0}, modified {1}, {2} KB' -f $_.File.CreatedAt, $_.File.ModifiedAt, $_.File.SizeKB }</ScriptBlock>
+                <ScriptBlock>&amp; (Get-Module -Name BloatKiller | Select-Object -First 1) Get-BkCardSectionText -Card $_ -Label 'File dates'</ScriptBlock>
               </ListItem>
               <ListItem>
                 <Label>Signature</Label>
-                <ScriptBlock>
-                  $f = $_.File
-                  if ($f -and $f.SignatureStatus) {
-                    $text = [string]$f.SignatureStatus
-                    if ($f.SignatureType) { $text += " ($($f.SignatureType))" }
-                    if ($f.Signer) { $text += ", signed by $($f.Signer)" }
-                    if ($f.Issuer) { $text += ", issued by $($f.Issuer)" }
-                    if ($f.TimeStamper) { $text += ", timestamped by $($f.TimeStamper)" }
-                    $text
-                  }
-                </ScriptBlock>
+                <ScriptBlock>&amp; (Get-Module -Name BloatKiller | Select-Object -First 1) Get-BkCardSectionText -Card $_ -Label 'Signature'</ScriptBlock>
               </ListItem>
               <ListItem>
                 <Label>SHA256</Label>
-                <ScriptBlock>if ($_.File) { $_.File.Sha256 }</ScriptBlock>
+                <ScriptBlock>&amp; (Get-Module -Name BloatKiller | Select-Object -First 1) Get-BkCardSectionText -Card $_ -Label 'SHA256'</ScriptBlock>
               </ListItem>
               <ListItem>
                 <Label>Origin</Label>
-                <ScriptBlock>
-                  $o = $_.Origin
-                  if (-not $o) { 'No installed program or Store package found' }
-                  else {
-                    $name = (@($o.Name, $o.Version) | Where-Object { $_ }) -join ' '
-                    if ($o.Publisher) { $name += " ($($o.Publisher))" }
-                    (@(
-                      $name
-                      (@($o.Kind, $o.Scope) | Where-Object { $_ }) -join ', '
-                      if ($o.InstallDate) { 'installed {0:yyyy-MM-dd}' -f $o.InstallDate }
-                      if ($o.InstallLocation) { "in $($o.InstallLocation)" }
-                      if ($o.IsMsi) { 'MSI' }
-                      if ($o.PackageFullName) { "package $($o.PackageFullName)" } elseif ($o.PackageFamilyName) { "package $($o.PackageFamilyName)" }
-                    ) | Where-Object { $_ }) -join '; '
-                  }
-                </ScriptBlock>
+                <ScriptBlock>&amp; (Get-Module -Name BloatKiller | Select-Object -First 1) Get-BkCardSectionText -Card $_ -Label 'Origin'</ScriptBlock>
               </ListItem>
               <ListItem>
                 <Label>How it starts</Label>
-                <ScriptBlock>
-                  $s = $_.StartMethods
-                  $runs = @{}
-                  foreach ($r in @($_.TaskRuns)) { if ($r) { $runs[$r.Task] = $r } }
-                  $lines = @(
-                    foreach ($x in @($s.Services)) { if ($x) { 'Service {0} ({1}, as {2})' -f $x.Name, $x.StartType, $x.Account } }
-                    foreach ($x in @($s.StartupItems)) {
-                      if ($x) { 'Startup {0} ({1}, {2})' -f $x.Name, $x.Location, $(if ($x.IsEnabled) { 'enabled' } else { 'disabled' }) }
-                    }
-                    foreach ($x in @($s.ScheduledTasks)) {
-                      if ($x) {
-                        $triggers = (@($x.Triggers) | Where-Object { $_ } | ForEach-Object { $_.Type }) -join ', '
-                        if (-not $triggers) { $triggers = 'no triggers' }
-                        $r = $runs[$x.FullName]
-                        $when = ''
-                        if ($r -and $r.RunInfo) {
-                          $last = if ($r.RunInfo.LastRunTime) { $r.RunInfo.LastRunTime } else { 'never' }
-                          $result = if ($r.RunInfo.LastResultMeaning) { $r.RunInfo.LastResultMeaning } else { $r.RunInfo.LastResultHex }
-                          $next = if ($r.RunInfo.NextRunTime) { $r.RunInfo.NextRunTime } else { 'none' }
-                          $when = '; last run {0}, {1}; next {2}' -f $last, $result, $next
-                        } elseif ($r) { $when = '; ' + $r.Error }
-                        'Task {0} ({1}; {2}{3})' -f $x.FullName, $x.State, $triggers, $when
-                      }
-                    }
-                  )
-                  if ($lines.Count -eq 0) { 'No start entry found: started by its parent or by hand' } else { $lines -join "`n" }
-                </ScriptBlock>
+                <ScriptBlock>&amp; (Get-Module -Name BloatKiller | Select-Object -First 1) Get-BkCardSectionText -Card $_ -Label 'How it starts'</ScriptBlock>
               </ListItem>
               <ListItem>
                 <Label>Running</Label>
-                <ScriptBlock>
-                  $show = { param($v) if ($null -eq $v) { '?' } else { $v } }
-                  $lines = @(foreach ($c in @($_.Processes)) {
-                    if ($c) {
-                      $p = $c.Process
-                      $who = if ($c.Owner) { "as $($c.Owner)" } else { "owner unknown: $($c.OwnerError)" }
-                      $up = if ($null -ne $p.Uptime) { 'up {0:%d}d {0:hh}h{0:mm}' -f $p.Uptime } else { 'up ?' }
-                      'PID {0}: CPU {1}% now, {2}% average; {3} MB working set, {4} MB private; {5} handles, {6} threads; {7}; {8}' -f $p.ProcessId, (. $show $p.CpuPercent), (. $show $p.CpuAveragePercent), (. $show $p.WorkingSetMB), (. $show $p.PrivateMB), (. $show $p.HandleCount), (. $show $p.ThreadCount), $up, $who
-                    }
-                  })
-                  if ($lines.Count -eq 0) { 'Not running' } else { $lines -join "`n" }
-                </ScriptBlock>
+                <ScriptBlock>&amp; (Get-Module -Name BloatKiller | Select-Object -First 1) Get-BkCardSectionText -Card $_ -Label 'Running'</ScriptBlock>
               </ListItem>
               <ListItem>
                 <Label>Lineage</Label>
-                <ScriptBlock>
-                  $lines = @(foreach ($c in @($_.Processes)) {
-                    if ($c -and $c.Lineage) {
-                      $chain = @($c.Lineage.Ancestors | ForEach-Object { $_.Name }) + $c.Process.Name
-                      $start = if ($c.Lineage.ParentMissing) { '(parent exited) > ' } else { '' }
-                      $kids = @($c.Lineage.Children | ForEach-Object { '{0} ({1})' -f $_.Name, $_.ProcessId })
-                      $kidText = if ($kids.Count -eq 0) { 'no children' } elseif ($kids.Count -le 5) { 'children: ' + ($kids -join ', ') } else { 'children: ' + (($kids | Select-Object -First 5) -join ', ') + " and $($kids.Count - 5) more" }
-                      'PID {0}: {1}{2}; {3}' -f $c.Process.ProcessId, $start, ($chain -join ' > '), $kidText
-                    }
-                  })
-                  $lines -join "`n"
-                </ScriptBlock>
+                <ScriptBlock>&amp; (Get-Module -Name BloatKiller | Select-Object -First 1) Get-BkCardSectionText -Card $_ -Label 'Lineage'</ScriptBlock>
               </ListItem>
               <ListItem>
                 <Label>Network</Label>
-                <ScriptBlock>
-                  $lines = @(foreach ($c in @($_.Processes)) {
-                    if ($c) {
-                      if ($c.Network) {
-                        $listen = @($c.Network.Listening)
-                        $open = @($listen | Where-Object { $_.NetworkReachable } | ForEach-Object { '{0} {1}' -f $_.Protocol, $_.Port } | Select-Object -Unique)
-                        $remote = @($c.Network.Connections | Where-Object { -not $_.IsLoopback } | ForEach-Object { '{0}:{1}' -f $_.RemoteAddress, $_.RemotePort } | Select-Object -Unique)
-                        $text = 'PID {0}: {1} ports listening, {2} open to the network; {3} connections, {4} to other computers' -f $c.Process.ProcessId, $listen.Count, $open.Count, @($c.Network.Connections).Count, $remote.Count
-                        if ($open.Count) { $text += "`n  open: " + (($open | Select-Object -First 10) -join ', ') + $(if ($open.Count -gt 10) { " and $($open.Count - 10) more" }) }
-                        if ($remote.Count) { $text += "`n  to: " + (($remote | Select-Object -First 10) -join ', ') + $(if ($remote.Count -gt 10) { " and $($remote.Count - 10) more" }) }
-                        $text
-                      } else { 'PID {0}: not known: {1}' -f $c.Process.ProcessId, $c.NetworkError }
-                    }
-                  })
-                  $lines -join "`n"
-                </ScriptBlock>
+                <ScriptBlock>&amp; (Get-Module -Name BloatKiller | Select-Object -First 1) Get-BkCardSectionText -Card $_ -Label 'Network'</ScriptBlock>
               </ListItem>
               <ListItem>
                 <Label>Services inside</Label>
-                <ScriptBlock>
-                  $lines = @(foreach ($c in @($_.Processes)) { if ($c -and @($c.HostedServices).Count -gt 0) { 'PID {0}: {1}' -f $c.Process.ProcessId, (@($c.HostedServices | ForEach-Object { $_.Name }) -join ', ') } })
-                  $lines -join "`n"
-                </ScriptBlock>
+                <ScriptBlock>&amp; (Get-Module -Name BloatKiller | Select-Object -First 1) Get-BkCardSectionText -Card $_ -Label 'Services inside'</ScriptBlock>
               </ListItem>
               <ListItem>
-                <PropertyName>KnowledgeBase</PropertyName>
+                <Label>Knowledge base</Label>
+                <ScriptBlock>&amp; (Get-Module -Name BloatKiller | Select-Object -First 1) Get-BkCardSectionText -Card $_ -Label 'Knowledge base'</ScriptBlock>
               </ListItem>
               <ListItem>
-                <PropertyName>Verdict</PropertyName>
+                <Label>Verdict</Label>
+                <ScriptBlock>&amp; (Get-Module -Name BloatKiller | Select-Object -First 1) Get-BkCardSectionText -Card $_ -Label 'Verdict'</ScriptBlock>
               </ListItem>
               <ListItem>
                 <Label>Notes</Label>
-                <ScriptBlock>@($_.Notes) -join "`n"</ScriptBlock>
+                <ScriptBlock>&amp; (Get-Module -Name BloatKiller | Select-Object -First 1) Get-BkCardSectionText -Card $_ -Label 'Notes'</ScriptBlock>
               </ListItem>
             </ListItems>
           </ListEntry>

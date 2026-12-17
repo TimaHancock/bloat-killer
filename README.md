@@ -19,9 +19,10 @@ Import-Module .\src\BloatKiller\BloatKiller.psd1 -Force
 Get-BloatEnvironment              # what this computer is, and whether you are admin
 $scan = Invoke-BloatScan          # processes, services, startup entries, scheduled tasks (read-only)
 Get-BloatInfo 'Fake*' -Scan $scan # the context card: what it is, where it came from, how it starts, what it does
+Get-BloatInfo 'Fake*' -Scan $scan | Export-BloatInfoCard -Redact | Set-Clipboard  # the card as text, your names taken out
 ```
 
-`Get-BloatInfo` without `-Scan` runs a scan first. Everything is read-only: nothing on the computer is changed.
+`Get-BloatInfo` without `-Scan` runs a scan first. Everything is read-only: nothing on the computer is changed (`Export-BloatInfoCard -Path` writes only the file you name). Read redacted text before sharing it: a name written some other way, such as an email address, isn't caught.
 
 ## Develop
 ```powershell

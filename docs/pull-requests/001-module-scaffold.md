@@ -87,7 +87,7 @@ Later PRs will use `IsElevated` so machine-wide actions can refuse to run when t
 | Public names | `Verb-Bloat<Noun>`, approved verbs only (`Get-Verb`) |
 | Private names | `Verb-Bk<Noun>`, so it's obvious at a glance a function is internal |
 | Every function | `[CmdletBinding()]`, typed `param()`, comment-based help (`.SYNOPSIS`, `.DESCRIPTION`, `.EXAMPLE`, `.OUTPUTS`) |
-| Strict mode | `Set-StrictMode -Version Latest` (module-wide) |
+| Strict mode | `Set-StrictMode -Version Latest` (module-wide). Exception: a function that renders a card which may have been read back from a file (`Get-BkCardSection`, `ConvertTo-BkRedactedText`, PR 017) turns it off inside itself and says why in its help |
 | Errors | `throw`/`Write-Error` with clear messages; no empty `catch {}` |
 | Output | Objects, never formatted text (`Format-*` only in display helpers) |
 | Style | 4-space indent, braces on the same line, full cmdlet names (no aliases like `?`/`%`) |
