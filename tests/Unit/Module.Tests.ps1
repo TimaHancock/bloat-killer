@@ -15,7 +15,7 @@ BeforeDiscovery {
     $functionFiles = Get-ChildItem -Path (Join-Path $srcRoot 'Public'), (Join-Path $srcRoot 'Private') -Filter '*.ps1' -File -Recurse |
         ForEach-Object { @{ Name = $_.BaseName; Path = $_.FullName } }
 
-    $codeFiles = Get-ChildItem -Path $srcRoot -Include '*.ps1', '*.psm1', '*.psd1' -File -Recurse |
+    $codeFiles = Get-ChildItem -Path $srcRoot -Include '*.ps1', '*.psm1', '*.psd1', '*.json' -File -Recurse |
         ForEach-Object { @{ Name = $_.Name; Path = $_.FullName } }
 }
 

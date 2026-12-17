@@ -1,0 +1,62 @@
+{
+  "Entries": [
+    {
+      "Id": "powershell-encoded",
+      "Binary": [
+        "powershell.exe",
+        "pwsh.exe"
+      ],
+      "ArgumentPattern": "(^|\\s)[-/](ec|e|en|enc|enco|encod|encode|encoded|encodedc|encodedco|encodedcom|encodedcomm|encodedcomma|encodedcomman|encodedcommand)(\\s|:|$)",
+      "Reason": "PowerShell running an encoded (hidden) command."
+    },
+    {
+      "Id": "mshta-remote-script",
+      "Binary": [
+        "mshta.exe"
+      ],
+      "ArgumentPattern": "https?:",
+      "Reason": "mshta running a script fetched from the internet."
+    },
+    {
+      "Id": "rundll32-javascript",
+      "Binary": [
+        "rundll32.exe"
+      ],
+      "ArgumentPattern": "javascript:",
+      "Reason": "rundll32 running JavaScript, a known way to hide a script."
+    },
+    {
+      "Id": "rundll32-user-writable-dll",
+      "Binary": [
+        "rundll32.exe"
+      ],
+      "ArgumentPattern": "\\\\(Temp|AppData|Users\\\\Public)\\\\[^\\s\",]*\\.dll",
+      "Reason": "rundll32 loading a DLL from a folder any user can write to."
+    },
+    {
+      "Id": "regsvr32-remote-or-scriptlet",
+      "Binary": [
+        "regsvr32.exe"
+      ],
+      "ArgumentPattern": "/i:\\s*https?|scrobj\\.dll",
+      "Reason": "regsvr32 loading a remote or scriptlet file, a known way to run code without an installer."
+    },
+    {
+      "Id": "certutil-download",
+      "Binary": [
+        "certutil.exe"
+      ],
+      "ArgumentPattern": "[-/]urlcache",
+      "Reason": "certutil downloading a file from the internet."
+    },
+    {
+      "Id": "script-host-from-temp",
+      "Binary": [
+        "wscript.exe",
+        "cscript.exe"
+      ],
+      "ArgumentPattern": "\\\\Temp\\\\[^\\s\"]*\\.(vbs|vbe|js|jse|wsf)",
+      "Reason": "A script host running a script from a Temp folder."
+    }
+  ]
+}

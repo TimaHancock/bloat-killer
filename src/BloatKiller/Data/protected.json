@@ -1,0 +1,355 @@
+{
+  "Entries": [
+    {
+      "Id": "microsoft-defender",
+      "Description": "Microsoft Defender Antivirus and Defender for Endpoint.",
+      "Match": {
+        "ServiceName": [
+          "WinDefend",
+          "WdNisSvc",
+          "Sense"
+        ],
+        "FileName": [
+          "MsMpEng.exe",
+          "NisSrv.exe",
+          "MsSense.exe"
+        ]
+      },
+      "Proof": {
+        "Signer": [
+          "Microsoft Windows*",
+          "Microsoft Corporation"
+        ],
+        "Folder": [
+          "%ProgramData%\\Microsoft\\Windows Defender\\Platform\\*",
+          "%ProgramFiles%\\Windows Defender*"
+        ]
+      }
+    },
+    {
+      "Id": "windows-firewall",
+      "Description": "Windows Firewall and its base filtering engine.",
+      "Match": {
+        "ServiceName": [
+          "MpsSvc",
+          "BFE"
+        ]
+      },
+      "Proof": {
+        "Signer": [
+          "Microsoft Windows*",
+          "Microsoft Corporation"
+        ],
+        "Folder": [
+          "%SystemRoot%\\System32\\*",
+          "%SystemRoot%\\SysWOW64\\*"
+        ]
+      }
+    },
+    {
+      "Id": "bitlocker-and-tpm",
+      "Description": "BitLocker drive encryption and TPM base services.",
+      "Match": {
+        "ServiceName": [
+          "BDESVC",
+          "TBS"
+        ]
+      },
+      "Proof": {
+        "Signer": [
+          "Microsoft Windows*",
+          "Microsoft Corporation"
+        ],
+        "Folder": [
+          "%SystemRoot%\\System32\\*",
+          "%SystemRoot%\\SysWOW64\\*"
+        ]
+      }
+    },
+    {
+      "Id": "windows-update-core",
+      "Description": "Windows Update and its repair, delivery and servicing parts.",
+      "Match": {
+        "ServiceName": [
+          "wuauserv",
+          "UsoSvc",
+          "WaaSMedicSvc",
+          "BITS",
+          "TrustedInstaller"
+        ]
+      },
+      "Proof": {
+        "Signer": [
+          "Microsoft Windows*",
+          "Microsoft Corporation"
+        ],
+        "Folder": [
+          "%SystemRoot%\\System32\\*",
+          "%SystemRoot%\\SysWOW64\\*",
+          "%SystemRoot%\\servicing\\*"
+        ]
+      }
+    },
+    {
+      "Id": "intune-management-extension",
+      "Description": "Microsoft Intune management extension.",
+      "Match": {
+        "ServiceName": [
+          "IntuneManagementExtension"
+        ],
+        "FileName": [
+          "Microsoft.Management.Services.IntuneWindowsAgent.exe"
+        ]
+      },
+      "Proof": {
+        "Signer": [
+          "Microsoft Corporation"
+        ],
+        "Folder": [
+          "%ProgramFiles(x86)%\\Microsoft Intune Management Extension\\*"
+        ]
+      }
+    },
+    {
+      "Id": "sccm-client",
+      "Description": "Configuration Manager (SCCM) client.",
+      "Match": {
+        "ServiceName": [
+          "CcmExec"
+        ],
+        "FileName": [
+          "CcmExec.exe"
+        ]
+      },
+      "Proof": {
+        "Signer": [
+          "Microsoft Corporation"
+        ],
+        "Folder": [
+          "%SystemRoot%\\CCM\\*"
+        ]
+      }
+    },
+    {
+      "Id": "workspace-one",
+      "Description": "Workspace ONE (AirWatch) device management agent.",
+      "Match": {
+        "ServiceName": [
+          "AirWatchService"
+        ],
+        "FileName": [
+          "AWACMClient.exe"
+        ]
+      },
+      "Proof": {
+        "Signer": [
+          "VMware*",
+          "Omnissa*",
+          "AirWatch*"
+        ],
+        "Folder": [
+          "%ProgramFiles%\\Airwatch\\*",
+          "%ProgramFiles(x86)%\\Airwatch\\*"
+        ]
+      },
+      "_note": "Starter entry. Check the names against your own deployment and add your own agents."
+    },
+    {
+      "Id": "crowdstrike-falcon",
+      "Description": "CrowdStrike Falcon sensor.",
+      "Match": {
+        "ServiceName": [
+          "CSFalconService",
+          "CSFalconContainer"
+        ],
+        "FileName": [
+          "CSFalconService.exe"
+        ]
+      },
+      "Proof": {
+        "Signer": [
+          "CrowdStrike*"
+        ],
+        "Folder": [
+          "%ProgramFiles%\\CrowdStrike\\*",
+          "%SystemRoot%\\System32\\drivers\\CrowdStrike\\*"
+        ]
+      }
+    },
+    {
+      "Id": "sentinelone-agent",
+      "Description": "SentinelOne agent.",
+      "Match": {
+        "ServiceName": [
+          "SentinelAgent"
+        ],
+        "FileName": [
+          "SentinelAgent.exe"
+        ]
+      },
+      "Proof": {
+        "Signer": [
+          "Sentinel Labs*",
+          "SentinelOne*"
+        ],
+        "Folder": [
+          "%ProgramFiles%\\SentinelOne\\*"
+        ]
+      }
+    },
+    {
+      "Id": "cisco-secure-client-vpn",
+      "Description": "Cisco AnyConnect / Secure Client VPN agent.",
+      "Match": {
+        "ServiceName": [
+          "vpnagent"
+        ],
+        "FileName": [
+          "vpnagent.exe"
+        ]
+      },
+      "Proof": {
+        "Signer": [
+          "Cisco Systems*"
+        ],
+        "Folder": [
+          "%ProgramFiles%\\Cisco\\*",
+          "%ProgramFiles(x86)%\\Cisco\\*"
+        ]
+      }
+    },
+    {
+      "Id": "paloalto-globalprotect",
+      "Description": "Palo Alto Networks GlobalProtect VPN.",
+      "Match": {
+        "ServiceName": [
+          "PanGPS"
+        ],
+        "FileName": [
+          "PanGPS.exe"
+        ]
+      },
+      "Proof": {
+        "Signer": [
+          "Palo Alto Networks*"
+        ],
+        "Folder": [
+          "%ProgramFiles%\\Palo Alto Networks\\*"
+        ]
+      }
+    },
+    {
+      "Id": "zscaler-client",
+      "Description": "Zscaler Client Connector.",
+      "Match": {
+        "ServiceName": [
+          "ZSAService"
+        ],
+        "FileName": [
+          "ZSAService.exe"
+        ]
+      },
+      "Proof": {
+        "Signer": [
+          "Zscaler*"
+        ],
+        "Folder": [
+          "%ProgramFiles%\\Zscaler\\*"
+        ]
+      }
+    }
+  ],
+  "CoreProcesses": [
+    {
+      "Name": "smss.exe",
+      "Folders": [
+        "%SystemRoot%\\System32"
+      ]
+    },
+    {
+      "Name": "csrss.exe",
+      "Folders": [
+        "%SystemRoot%\\System32"
+      ]
+    },
+    {
+      "Name": "wininit.exe",
+      "Folders": [
+        "%SystemRoot%\\System32"
+      ]
+    },
+    {
+      "Name": "winlogon.exe",
+      "Folders": [
+        "%SystemRoot%\\System32"
+      ]
+    },
+    {
+      "Name": "services.exe",
+      "Folders": [
+        "%SystemRoot%\\System32"
+      ]
+    },
+    {
+      "Name": "lsass.exe",
+      "Folders": [
+        "%SystemRoot%\\System32"
+      ]
+    },
+    {
+      "Name": "lsaiso.exe",
+      "Folders": [
+        "%SystemRoot%\\System32"
+      ]
+    },
+    {
+      "Name": "svchost.exe",
+      "Folders": [
+        "%SystemRoot%\\System32",
+        "%SystemRoot%\\SysWOW64"
+      ]
+    },
+    {
+      "Name": "explorer.exe",
+      "Folders": [
+        "%SystemRoot%"
+      ]
+    },
+    {
+      "Name": "taskhostw.exe",
+      "Folders": [
+        "%SystemRoot%\\System32"
+      ]
+    },
+    {
+      "Name": "sihost.exe",
+      "Folders": [
+        "%SystemRoot%\\System32"
+      ]
+    },
+    {
+      "Name": "dwm.exe",
+      "Folders": [
+        "%SystemRoot%\\System32"
+      ]
+    },
+    {
+      "Name": "fontdrvhost.exe",
+      "Folders": [
+        "%SystemRoot%\\System32"
+      ]
+    },
+    {
+      "Name": "spoolsv.exe",
+      "Folders": [
+        "%SystemRoot%\\System32"
+      ]
+    },
+    {
+      "Name": "RuntimeBroker.exe",
+      "Folders": [
+        "%SystemRoot%\\System32"
+      ]
+    }
+  ]
+}
