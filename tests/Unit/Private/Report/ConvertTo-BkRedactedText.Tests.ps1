@@ -1,0 +1,94 @@
+<#
+    Tests for ConvertTo-BkRedactedText. Every name is made up and passed in;
+    this computer's own names are never read.
+#>
+
+BeforeAll {
+    $script:ManifestPath = Join-Path -Path $PSScriptRoot -ChildPath '..\..\..\..\src\BloatKiller\BloatKiller.psd1'
+    Import-Module -Name $ManifestPath -Force -ErrorAction Stop
+
+    $script:FakeEnv = @{ User = 'ann'; Computer = 'FAKEPC01'; Domain = 'FAKECORP'; DnsDomain = 'fakecorp.example.com' }
+    function New-Card([string[]] $Owners = @(), [hashtable] $ItemFields = @{}) {
+        [pscustomobject]@{
+            Item      = [pscustomobject]$ItemFields
+            Processes = @($Owners | ForEach-Object { [pscustomobject]@{ Owner = $_ } })
+        }
+    }
+    function Invoke-Redact([string] $Text, $Card = (New-Card)) {
+        InModuleScope BloatKiller -Parameters @{ Text = $Text; Card = $Card; FakeEnv = $script:FakeEnv } {
+            param($Text, $Card, $FakeEnv) ConvertTo-BkRedactedText -Text $Text -Card $Card -Environment $FakeEnv
+        }
+    }
+}
+
+AfterAll {
+    Remove-Module -Name BloatKiller -Force -ErrorAction SilentlyContinue
+}
+
+Describe 'ConvertTo-BkRedactedText' {
+    Context 'this computer and you' {
+        It 'replaces <Kind>' -ForEach @(
+            @{ Kind = 'your user name'; Text = 'Running as FAKECORP\ann'; Expected = 'Running as <domain>\<user>' }
+            @{ Kind = 'the computer name'; Text = 'Share \\FAKEPC01\c$ on FakePC01'; Expected = 'Share \\<computer>\c$ on <computer>' }
+            @{ Kind = 'the DNS domain before the short one'; Text = 'ann@fakecorp.example.com, FAKECORP'; Expected = '<user>@<domain>, <domain>' }
+        ) {
+            Invoke-Redact $Text | Should -BeExactly $Expected
+        }
+
+        It 'matches whole names only' {
+            Invoke-Redact 'annual.exe, joann, ann-backup, ann' | Should -BeExactly 'annual.exe, joann, ann-backup, <user>'
+        }
+    }
+
+    Context 'accounts on the card' {
+        It 'replaces other owners, a service''s account and a task''s run-as user' {
+            $card = New-Card -Owners @('OTHERDOM\bob', 'NT AUTHORITY\SYSTEM') -ItemFields @{ Account = '.\carol'; RunAs = 'dave@otherdom.example' }
+            Invoke-Redact 'bob, carol, dave, OTHERDOM, otherdom.example, SYSTEM' $card |
+                Should -BeExactly '<user>, <user>, <user>, <domain>, <domain>, SYSTEM'
+        }
+
+        It 'keeps built-in and service accounts, which name no one' {
+            $card = New-Card -Owners @('NT AUTHORITY\LOCAL SERVICE', 'NT SERVICE\FakeSvc') -ItemFields @{ Account = 'LocalSystem' }
+            $text = 'NT AUTHORITY\LOCAL SERVICE; NT SERVICE\FakeSvc; LocalSystem; NETWORK SERVICE; BUILTIN\Users'
+            Invoke-Redact $text $card | Should -BeExactly $text
+        }
+    }
+
+    Context 'patterns' {
+        It 'replaces any user''s profile folder, keeping Public and Default' {
+            Invoke-Redact 'C:\Users\zed\AppData\x.exe; "C:\Users\Some One\a.exe"; C:\Users\Public\p.exe; C:\Users\Default\d' |
+                Should -BeExactly 'C:\Users\<user>\AppData\x.exe; "C:\Users\<user>\a.exe"; C:\Users\Public\p.exe; C:\Users\Default\d'
+        }
+
+        It 'replaces account IDs' {
+            Invoke-Redact 'HKU\S-1-5-21-1111111111-2222222222-3333333333-1001\Software; S-1-5-18' |
+                Should -BeExactly 'HKU\<SID>\Software; S-1-5-18'
+        }
+
+        It 'replaces private address <Address>' -ForEach @(
+            @{ Address = '10.1.2.3' }
+            @{ Address = '172.16.0.9' }
+            @{ Address = '172.31.255.1' }
+            @{ Address = '192.168.1.20' }
+            @{ Address = '169.254.10.10' }
+            @{ Address = 'fe80::1c2b:3d4e%12' }
+            @{ Address = 'fd12:3456::7' }
+        ) {
+            Invoke-Redact "to: [$Address]:443" | Should -BeExactly 'to: [<private-ip>]:443'
+        }
+
+        It 'keeps public address <Address>' -ForEach @(
+            @{ Address = '198.51.100.7' }
+            @{ Address = '172.32.0.1' }
+            @{ Address = '2001:db8::7' }
+            @{ Address = '127.0.0.1' }
+        ) {
+            Invoke-Redact "to: [$Address]:443" | Should -BeExactly "to: [$Address]:443"
+        }
+    }
+
+    It 'reads this session''s names when none are given' {
+        $text = InModuleScope BloatKiller { ConvertTo-BkRedactedText -Text "x $env:COMPUTERNAME y" -Card ([pscustomobject]@{ Item = [pscustomobject]@{}; Processes = @() }) }
+        $text | Should -BeExactly 'x <computer> y'
+    }
+}

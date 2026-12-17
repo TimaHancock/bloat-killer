@@ -3,6 +3,14 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.14.0] - Unreleased
+
+### Added
+- `Export-BloatInfoCard`: turns cards into plain text to paste or save (`-Path`, with `-WhatIf`). `-Redact` replaces your user, computer and domain names, the other accounts on the card, profile folders, account IDs (SIDs) and private network addresses with `<user>`, `<computer>`, `<domain>`, `<SID>` and `<private-ip>`; built-in accounts, public addresses, hashes and publishers stay. A note at the top says whether the text is redacted (PR 017).
+
+### Changed
+- The console card and the exported text come from one renderer (`Get-BkCardSection`), so they always show the same sections. IPv6 remote addresses are shown in brackets (`[2001:db8::7]:443`) so the port reads apart (PR 017).
+
 ## [0.13.0] - Unreleased
 
 ### Added
