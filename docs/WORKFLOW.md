@@ -17,9 +17,18 @@ main ─────────────────────────
        └─ pr/003-... ─────┘    │    │    │      (each PR branches off the epic branch)
 ```
 
+## Models (from 2026-12-17, to save credits)
+| Stage | Who | Model |
+|---|---|---|
+| Plan and plan review (steps 1-2), epic review before the handoff | the `planner` agent | Opus |
+| Implementing, gates, merging, orchestration (steps 3-5, 7) | the main session | Sonnet |
+| PR review (step 6) | built-in `code-review` (runs as part of the main session); `standards-spec-review`'s two `reviewer` agents | Sonnet |
+
+The agents are defined in claude-pack (`C:\dev\claude-pack\agents`).
+
 ## Per PR (no stop for you)
-1. **Plan:** `docs/pull-requests/NNN-*.md`, written as before.
-2. **Plan review** with the `gstack-plan` skill: challenge the scope, sketch two design shapes, screen for its eight design red flags, then review architecture, code quality, tests and performance. Findings and resulting plan changes go in the plan's **Plan review** section.
+1. **Plan:** `docs/pull-requests/NNN-*.md`, written by the `planner` agent.
+2. **Plan review** (also `planner`) with the `gstack-plan` skill: challenge the scope, sketch two design shapes, screen for its eight design red flags, then review architecture, code quality, tests and performance. Findings and resulting plan changes go in the plan's **Plan review** section.
 3. **Decisions inside the approved scope** (PLAN.md): Claude picks the recommended option and records it under **Decisions made for you**. You can reverse any of them at the epic test.
 4. **Implement** on `pr/NNN-*`, branched from the epic branch.
 5. **Gates:** tests pass on PowerShell 5.1 and 7, the linter reports nothing, and a mutation check (deliberately breaking key logic) shows each edge case is caught by a test.
@@ -32,7 +41,7 @@ main ─────────────────────────
 7. **Merge** the PR into the epic branch (`--no-ff`).
 
 ## Epic handoff (stop for you)
-A handoff document, `docs/epics/NN-*.md`, containing:
+Written or checked by the `planner` agent (the epic review). A handoff document, `docs/epics/NN-*.md`, containing:
 - what the epic adds, with links into the code
 - **one consolidated set of test steps** for you to run on your machine
 - every decision made on your behalf, so you can reverse any of them
