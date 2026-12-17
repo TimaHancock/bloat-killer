@@ -1,6 +1,6 @@
 # PR 017: `Export-BloatInfoCard -Redact`, the card as text you can share
 
-**Status:** 🔨 Being implemented
+**Status:** ✅ Implemented, reviewed
 **Branch:** `pr/017-export-redact`, merging into `epic/02-enrichment`
 **Phase:** 2 (Epic 02)
 **Goal:** the card as plain text you can save, or paste to someone (including an AI), with the details that identify you and this computer taken out. This is the epic's done test (PLAN §7): "redaction removes the username, computer name and domain (not just profile paths)".
@@ -104,3 +104,42 @@ Every §6 row names a test. Redaction tests pass their own made-up names.
 
 ### 4. Performance
 Rendering: a few hundred lines per card. Redaction: one pass per name and pattern over that text.
+
+## 12. Review fixes
+
+Reviews run: built-in code review (high), then standards and spec review by two read-only sub-agents. Nothing was run against your machine.
+
+| Finding (review) | Fix |
+|---|---|
+| A Process card's "How it starts" printed the domain account of a related service in clear, even with `-Redact`: accounts were read only from owners and the item itself (code; **important**) | Accounts come from every service and task the card lists too |
+| `-Redact` threw on a card that lacks fields (read back from a file), though the renderer was built for such cards (code; **important**) | Strict mode off inside the redaction too, with the reason; test on a partial card |
+| Entra ID (Azure AD) users' SIDs `S-1-12-1-…` survived redaction (code; **important**) | Matched with `S-1-5-21-…` |
+| A name that matched nothing (`Get-BloatInfo 'Typo*' \| Export-BloatInfoCard -Path x`) overwrote the file with only the header (code; **important**) | No cards: a warning, nothing written, nothing returned |
+| `Export-BloatInfoCard -Card $list` merged every card into one garbled block (code; **important**) | `-Card` takes a list; one block per card |
+| One failing section (an older card's task run with no task name) blanked the whole console card (code; **important**) | Each section renders on its own: a failure reads `? (could not show this part: …)`; task runs without a name are skipped |
+| A user named `User` turned `<user>` into `<<user>>` (code) | Names are never replaced right after `<` |
+| A file version like `10.2.0.15.3` lost a part to `<private-ip>` (code) | Longer dotted numbers aren't addresses. A 4-part version in a private range (`10.2.0.15`) is still replaced: the safe side, noted in the help |
+| `C:\Users\bob --verbose` lost `--verbose`; `C:/Users/bob/` wasn't caught (code) | An unquoted name ends at ` -`, `;`, `\`, `/`, a quote or the line end; `/` accepted |
+| The same lookup was pasted into all 17 view lines, and docs named a `Show-BloatInfo` not yet built (code: proactive-helpers rule) | One helper, `Get-BkCardSectionText`; each line calls it; the reference removed until PR 018 |
+| The DNS domain stayed in clear inside host names: `\\PC01.corp.example.com`, `https://intranet.corp.example.com` (the guard refused a name after a dot) (spec; **important**: the epic's done test) | A dot before a name is allowed; test with both host-name forms |
+| A task running as a group (`Users`) made `Users` a `<user>` name, turning `C:\Users\Public` into `C:\<user>\Public` (spec) | Well-known groups (Users, Administrators, INTERACTIVE, Authenticated Users...) are built-ins |
+| `IIS APPPOOL\<pool>` kept the pool name, often a site's (spec) | The pool name is redacted; `IIS APPPOOL` itself stays |
+| The console view rendered each card 17 times, about 200 ms a card (spec, standards) | The view's lines share one render: `Kind`, its first line, renders afresh and the rest reuse it for the same card object. 22 ms a card; an edited card shows its change the next time |
+| A test character `é` in a file without BOM: PowerShell 5.1 read it garbled, so the test no longer tested it (standards) | Built in code: `[char]0xE9` |
+| Strict mode off in two functions isn't allowed by 001 §3.5 (standards) | §3.5 now names the exception and its reason |
+| A test read this computer's name, against the plan (standards, spec) | It sets a made-up `COMPUTERNAME` for this process during the test |
+| The built-in list repeated the virtual-domain list (standards) | Built from it |
+| The export test checked the redaction mock's own output (standards) | It checks each card's own text and card are passed to the redactor, and that its result is what is exported |
+| PLAN.md §5 still described `-Name foo.exe` and `%USERPROFILE%` (spec) | Updated |
+| (found while testing) IPv6 remote addresses printed as `fd12::7:443`, port unreadable | Shown in brackets: `[fd12::7]:443` |
+| (found while testing) A local account `FAKEPC01\ann` made the computer name `<domain>` | This session's names are registered first, so it reads `<computer>\<user>` |
+| (found while testing) PowerShell 5.1 can't parse a bare `if` as a hashtable value | Sections are now scriptblocks |
+
+**Mutation checks** (each change made on purpose, one at a time; every one failed tests): SID rule, Entra SIDs, profile rule, `Public` kept, `/` and ` -` and `;` stops, 172.16–31 range, IPv6 private range (after adding a multicast `ff02::fb` keep test), zone ID, dotted-number guards both sides, built-ins redacted anyway, virtual domains, UPN split, whole-word guards, placeholder guard, longest first, this session's names first, a service's account, a task's run-as, a group run-as kept, the dot before a domain, IIS pool names, the view cache (fresh on Kind, per card, at all), related services' and tasks' accounts, strict mode on, `-Redact` ignored, the note, `-WhatIf` ignored, empty sections, indentation, the separator, `-Path` ignored, `-Card` list, empty input, IPv6 brackets, IPv4 not bracketed, list caps, per-section failure, nameless task run.
+
+**Not changed (judgement calls, recorded):** the `ConvertTo-BkRedactedText` closure that fills its name table (local to the function); the placeholder list written in the export note, both helps and the CHANGELOG (no new rule is planned; the redaction tests name each placeholder); the `DOMAIN\user` split here and in the task collector (they answer different questions: is it me, versus what to hide); console value tests staying in `Get-BloatInfo.Tests.ps1` rather than moving (same coverage, through the real view); empty sections left out of the export (the console shows them as blank lines); `-Environment` read from `$env:` outside an adapter (as elsewhere in the module).
+
+- Dropped as redundant: a `>` lookahead next to the `<` lookbehind (a placeholder always has both; one guard is enough, and the mutation proved the second untestable).
+- **Harness bug found and fixed:** the mutation runner read the failure count with `(Get-Content $out)[-1]`. For one line of output that is the string's last *character*, so 10, 20 or 30 failures read as "0". It could only make a caught mutation look like a survivor, never the other way; it now uses `@(…)[-1]`. Some "survivors" in PRs 013–016 that got extra tests may have been caught already; the extra tests did no harm.
+
+**Gates:** 928 tests pass on PowerShell 7 and 5.1; lint clean.

@@ -8,6 +8,12 @@ function Get-BkCardSectionText {
         each line calls this with its label. The text comes from
         Get-BkCardSection, so the view and the export always agree.
 
+        The view asks for all 17 sections of one card in turn. Rendering the
+        card once per section cost about 200 ms a card, so the sections are
+        kept between calls: 'Kind', the view's first line, renders afresh;
+        the next labels reuse it while the card is the same object. A card
+        changed after it was shown is rendered afresh the next time.
+
     .PARAMETER Card
         A BloatKiller.InfoCard (Get-BloatInfo).
 
@@ -30,5 +36,10 @@ function Get-BkCardSectionText {
         [string] $Label
     )
 
-    (Get-BkCardSection -Card $Card | Where-Object { $_.Label -eq $Label }).Text
+    $cache = Get-Variable -Name CardSectionCache -Scope Script -ValueOnly -ErrorAction SilentlyContinue
+    if ($Label -eq 'Kind' -or -not $cache -or -not [object]::ReferenceEquals($cache.Card, $Card)) {
+        $cache = @{ Card = $Card; Sections = @(Get-BkCardSection -Card $Card) }
+        $script:CardSectionCache = $cache
+    }
+    ($cache.Sections | Where-Object { $_.Label -eq $Label }).Text
 }

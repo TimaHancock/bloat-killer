@@ -49,10 +49,11 @@ Describe 'Export-BloatInfoCard' {
     It 'redacts every card with -Redact, and says so' {
         $text = @(New-UserCard; New-UserCard) | Export-BloatInfoCard -Redact
         $text | Should -BeLike 'BloatKiller context card, redacted*'
-        $text | Should -Not -Match 'ann|FAKECORP|FAKEPC01'
-        $text | Should -Match '<domain>\\<user>'
         ([regex]::Matches($text, '(?m)^-{60}\r?$')).Count | Should -Be 1
-        Should -Invoke ConvertTo-BkRedactedText -ModuleName BloatKiller -Times 2 -Exactly
+        Should -Invoke ConvertTo-BkRedactedText -ModuleName BloatKiller -Times 2 -Exactly -ParameterFilter {
+            $Text -like 'Kind: Process*' -and $Text -match 'FAKECORP\\ann' -and $Card.Name -eq 'fakeupdater.exe'
+        }
+        $text | Should -Match '<domain>\\<user>'    # what the redactor gave is what is exported
     }
 
     It 'writes all cards to -Path once and returns nothing' {

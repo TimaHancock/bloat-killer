@@ -15,8 +15,8 @@ Describe 'Set-BkFileText' {
     It 'writes the text as UTF-8 without a byte-order mark, replacing what was there' {
         $path = Join-Path -Path $TestDrive -ChildPath 'card.txt'
         Set-Content -LiteralPath $path -Value 'old text that is longer'
-        InModuleScope BloatKiller -Parameters @{ Path = $path } { param($Path) Set-BkFileText -Path $Path -Text "Fake card é`nline two" }
-        [IO.File]::ReadAllText($path, [Text.Encoding]::UTF8) | Should -BeExactly "Fake card é`nline two"
+        InModuleScope BloatKiller -Parameters @{ Path = $path } { param($Path) Set-BkFileText -Path $Path -Text "Fake card $([char]0xE9)`nline two" }
+        [IO.File]::ReadAllText($path, [Text.Encoding]::UTF8) | Should -BeExactly "Fake card $([char]0xE9)`nline two"
         ([IO.File]::ReadAllBytes($path))[0] | Should -Be ([byte][char]'F')
     }
 

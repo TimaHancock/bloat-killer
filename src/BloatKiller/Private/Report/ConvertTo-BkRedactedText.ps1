@@ -21,8 +21,10 @@ function ConvertTo-BkRedactedText {
             user of every task on the card)
                                                   -> <user>, <computer>, <domain>
         Built-in accounts (SYSTEM, LOCAL SERVICE, NETWORK SERVICE,
-        LocalSystem) and accounts under NT AUTHORITY, NT SERVICE or BUILTIN
-        stay: they name Windows or a service, not a person. A local account
+        LocalSystem), well-known groups (Users, Administrators, INTERACTIVE,
+        Authenticated Users...) and accounts under NT AUTHORITY, NT SERVICE or
+        BUILTIN stay: they name Windows or a service, not a person. An IIS
+        pool's name (IIS APPPOOL\name) is redacted: it is often a site's. A local account
         (.\name) is redacted. Names are matched whole and ignoring case, longest
         first, and never inside a placeholder (a user named User).
 
@@ -64,10 +66,15 @@ function ConvertTo-BkRedactedText {
 
     Set-StrictMode -Off
 
-    $builtIn = @('SYSTEM', 'LOCAL SERVICE', 'NETWORK SERVICE', 'LocalSystem', 'LocalService', 'NetworkService',
-        'NT AUTHORITY', 'NT SERVICE', 'BUILTIN', 'Window Manager', 'Font Driver Host', 'IIS APPPOOL', '.')
     # Accounts under these name a service or a Windows component, not a person (NT SERVICE\FakeSvc).
-    $virtualDomains = @('NT AUTHORITY', 'NT SERVICE', 'BUILTIN', 'Window Manager', 'Font Driver Host', 'IIS APPPOOL')
+    # (IIS APPPOOL is not one: a pool is often named after a site, so its name is redacted.)
+    $virtualDomains = @('NT AUTHORITY', 'NT SERVICE', 'BUILTIN', 'Window Manager', 'Font Driver Host')
+    # A task may run as a group (Principal.GroupId): well-known groups name no one, and 'Users' must
+    # not turn C:\Users\ into C:\<user>\.
+    $groups = @('Users', 'Administrators', 'Guests', 'Power Users', 'Remote Desktop Users', 'INTERACTIVE',
+        'Authenticated Users', 'Everyone', 'SERVICE', 'BATCH', 'NETWORK')
+    $builtIn = @('SYSTEM', 'LOCAL SERVICE', 'NETWORK SERVICE', 'LocalSystem', 'LocalService', 'NetworkService', 'IIS APPPOOL', '.') +
+    $virtualDomains + $groups
 
     # Name -> placeholder. Accounts on the card: owners, a service's account, a task's run-as user.
     $names = @{}
@@ -106,9 +113,10 @@ function ConvertTo-BkRedactedText {
     $privateIp = '(?<!\d\.)\b(10\.\d{1,3}|172\.(1[6-9]|2\d|3[01])|192\.168|169\.254)\.\d{1,3}\.\d{1,3}\b(?!\.\d)' +
     '|(?i)\b(fe[89ab][0-9a-f]|f[cd][0-9a-f]{2}):[0-9a-f:]*[0-9a-f](%\w+)?'
     $result = [regex]::Replace($result, $privateIp, '<private-ip>')
-    # Longest first, so CORP.EXAMPLE.COM goes before CORP; whole names only.
+    # Longest first, so CORP.EXAMPLE.COM goes before CORP; whole names only. A dot before a name
+    # is allowed, so the domain in PC01.corp.example.com is caught.
     foreach ($name in $names.Keys | Sort-Object -Property Length -Descending) {
-        $result = [regex]::Replace($result, '(?i)(?<![\w.<-])' + [regex]::Escape($name) + '(?![\w-])', $names[$name])
+        $result = [regex]::Replace($result, '(?i)(?<![\w<-])' + [regex]::Escape($name) + '(?![\w-])', $names[$name])
     }
     $result
 }

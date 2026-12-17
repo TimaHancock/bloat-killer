@@ -30,6 +30,7 @@ Describe 'ConvertTo-BkRedactedText' {
         It 'replaces <Kind>' -ForEach @(
             @{ Kind = 'your user name'; Text = 'Running as FAKECORP\ann'; Expected = 'Running as <domain>\<user>' }
             @{ Kind = 'the computer name'; Text = 'Share \\FAKEPC01\c$ on FakePC01'; Expected = 'Share \\<computer>\c$ on <computer>' }
+            @{ Kind = 'the domain inside host names'; Text = '\\FAKEPC01.fakecorp.example.com\s; https://intranet.fakecorp.example.com/x; host.FAKECORP.local'; Expected = '\\<computer>.<domain>\s; https://intranet.<domain>/x; host.<domain>.local' }
             @{ Kind = 'the DNS domain before the short one'; Text = 'ann@fakecorp.example.com, FAKECORP'; Expected = '<user>@<domain>, <domain>' }
         ) {
             Invoke-Redact $Text | Should -BeExactly $Expected
@@ -66,6 +67,15 @@ Describe 'ConvertTo-BkRedactedText' {
 
         It 'never replaces inside a placeholder (a user named User)' {
             Invoke-Redact 'Owner\User; <user>' (New-Card -Owners @('Owner\User')) | Should -BeExactly '<domain>\<user>; <user>'
+        }
+
+        It 'keeps a task''s well-known run-as group, and C:\Users\ with it' {
+            $card = New-Card -ItemFields @{ RunAs = 'Users' }
+            Invoke-Redact 'All Users: C:\Users\Public\y' $card | Should -BeExactly 'All Users: C:\Users\Public\y'
+        }
+
+        It 'redacts an IIS pool''s name, often a site''s' {
+            Invoke-Redact 'IIS APPPOOL\FakeShop' (New-Card -Owners @('IIS APPPOOL\FakeShop')) | Should -BeExactly 'IIS APPPOOL\<user>'
         }
 
         It 'keeps built-in and service accounts, which name no one' {
@@ -123,7 +133,14 @@ Describe 'ConvertTo-BkRedactedText' {
     }
 
     It 'reads this session''s names when none are given' {
-        $text = InModuleScope BloatKiller { ConvertTo-BkRedactedText -Text "x $env:COMPUTERNAME y" -Card ([pscustomobject]@{ Item = [pscustomobject]@{}; Processes = @() }) }
+        # A made-up name, set for this process only, stands in for this computer's.
+        $saved = $env:COMPUTERNAME
+        try {
+            $env:COMPUTERNAME = 'FAKEHOST77'
+            $text = InModuleScope BloatKiller { ConvertTo-BkRedactedText -Text 'x FAKEHOST77 y' -Card ([pscustomobject]@{ Item = [pscustomobject]@{}; Processes = @() }) }
+        } finally {
+            $env:COMPUTERNAME = $saved
+        }
         $text | Should -BeExactly 'x <computer> y'
     }
 }

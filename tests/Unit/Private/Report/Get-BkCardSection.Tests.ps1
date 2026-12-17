@@ -65,6 +65,21 @@ Describe 'Get-BkCardSection' {
         } | Should -BeExactly 'fakeupdater.exe'
     }
 
+    It 'renders a card once for the view''s lines, and afresh from its first line (Kind)' {
+        InModuleScope BloatKiller -Parameters @{ Card = (New-BkFakeCard); Other = (New-BkFakeCard) } {
+            param($Card, $Other)
+            Mock -CommandName Get-BkCardSection -MockWith { [pscustomobject]@{ Label = 'Kind'; Text = 'x' }, [pscustomobject]@{ Label = 'Name'; Text = $Card.Name } }
+            Get-BkCardSectionText -Card $Card -Label 'Kind' | Should -BeExactly 'x'
+            Get-BkCardSectionText -Card $Card -Label 'Name' | Should -BeExactly 'fakeupdater.exe'
+            Should -Invoke Get-BkCardSection -Times 1 -Exactly
+            $Other.Name = 'other.exe'
+            Get-BkCardSectionText -Card $Other -Label 'Name' | Should -BeExactly 'other.exe'
+            Should -Invoke Get-BkCardSection -Times 2 -Exactly
+            Get-BkCardSectionText -Card $Other -Label 'Kind' | Out-Null
+            Should -Invoke Get-BkCardSection -Times 3 -Exactly
+        }
+    }
+
     It 'renders a card that lacks fields (read back from a file, or older)' {
         $partial = [pscustomobject]@{ PSTypeName = 'BloatKiller.InfoCard'; Kind = 'Service'; Name = 'FakeSvc' }
         $sections = Get-Section $partial
