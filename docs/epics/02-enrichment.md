@@ -13,8 +13,11 @@
 | 012 | Origin: the installed program that owns a file (Uninstall entries, which include MSI products; machine-wide or per-user from where the entry is), or its Store package | Origin |
 | 013 | Lineage: parent chain, children, command line, and the account a process runs as (deferred from PR 002). svchost breakdown: which services share a process, so a service's CPU and memory can be shown (deferred from PR 006) | Lineage, For svchost |
 | 014 | Network: listening ports and remote connections per process. The rest of Behaviour (CPU now and average, memory, handles, threads, uptime) already comes from the process collector | Behaviour |
-| 015 | `Get-BloatInfo`: the card, including every way the same program starts that the collectors know, and for a scheduled task its last run, last result and next run (deferred from PR 005). Refuses 32-bit PowerShell on 64-bit Windows like `Invoke-BloatScan` (registry views would be redirected; PR 012 review) | all of the above, How it starts |
-| 016 | `Show-BloatInfo` (HTML) and `Export-BloatInfoCard -Redact` | presentation |
+| 015 | How it starts: every way the same program starts that the collectors know (services, startup entries, scheduled tasks), and for a scheduled task its last run, last result and next run (deferred from PR 005) | How it starts |
+| 016 | `Get-BloatInfo`: the card in the console, joining all of the above. Refuses 32-bit PowerShell on 64-bit Windows like `Invoke-BloatScan` (registry views would be redirected; PR 012 review) | all |
+| 017 | `Show-BloatInfo` (HTML) and `Export-BloatInfoCard -Redact` | presentation |
+
+The original PR 015 was split into 015 and 016 at its plan review: as one PR it was about 15 files and 6 new functions, past the size the plan review allows (8 files).
 
 **Phase 2 is done when** (PLAN §7): a made-up item renders a complete card, and redaction removes the username, computer name and domain (not just profile paths).
 
