@@ -76,7 +76,7 @@ bloat_killer/
 │   │   ├─ Adapters/               thin wrappers around every system call (what tests mock)
 │   │   ├─ Helpers/                functions shared by collectors; they reach the system only through Adapters/ (e.g. Split-BkCommandLine, Read-BkRegistryKey)
 │   │   ├─ Collectors/             read-only: Get-BkProcess, Get-BkService, Get-BkStartup, Get-BkScheduledTask
-│   │   ├─ Enrich/                 Get-BkFileInfo, Get-BkOrigin, Get-BkLineage, Get-BkNetwork,
+│   │   ├─ Enrich/                 Get-BkFileInfo, Get-BkOrigin, Get-BkLineage, Get-BkNetworkActivity, Get-BkStartMethod, Get-BkInfoCard (joins them into the card object),
 │   │   │                          Get-BkIndicators, Get-BkReputation (Defender + Sysinternals only)
 │   │   ├─ Engine/                 Get-BkVerdict: verdict + score + reasons
 │   │   ├─ Actions/                Stop / Disable / Restore + journal
@@ -145,7 +145,7 @@ The aim is to answer four questions for any item: **What is it? Where did it com
 - Integrates with Sysinternals `sigcheck`/`autorunsc` when they're installed (not required). It always runs them **without** their `-v`/VirusTotal switches
 
 ### 4.4 Getting a second opinion from the AI
-`Export-BloatInfoCard -Name foo.exe -Redact` produces a short text summary (identity, signer, path with your profile replaced by `%USERPROFILE%`, how it starts, behaviour, indicators). You decide whether to paste it. This lets the AI assess **only the items you choose**, which keeps to the no-inspection rule.
+`Get-BloatInfo foo.exe | Export-BloatInfoCard -Redact` produces the card as plain text (identity, signer, origin, how it starts, behaviour), with your user, computer and domain names, other accounts, profile folders (`C:\Users\<user>\`), SIDs and private addresses replaced (PR 017). You decide whether to paste it. This lets the AI assess **only the items you choose**, which keeps to the no-inspection rule.
 
 ---
 

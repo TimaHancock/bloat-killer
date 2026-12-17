@@ -71,6 +71,12 @@ Describe 'Get-BkScheduledTask' {
             $Result.Count | Should -Be 7
         }
 
+        It 'says how long the query and the reading took, separately' {
+            Should -Invoke Write-Verbose -ModuleName BloatKiller -Scope Context -Times 1 -Exactly -ParameterFilter {
+                $Message -match '^Scheduled tasks: the Windows query took \d+[.,]\d s; reading 7 tasks took \d+[.,]\d s$'
+            }
+        }
+
         It 'queries MSFT_ScheduledTask once, in the Task Scheduler namespace' {
             Should -Invoke Get-BkCimInstance -ModuleName BloatKiller -Scope Context -Times 1 -Exactly -ParameterFilter {
                 $ClassName -eq 'MSFT_ScheduledTask' -and $Namespace -eq 'Root/Microsoft/Windows/TaskScheduler'
