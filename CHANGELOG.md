@@ -3,6 +3,11 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.12.0] - Unreleased
+
+### Added
+- How it starts, for the context card: `Get-BkStartMethod` lists every service, startup entry and scheduled task in a scan that runs the same file as an item, so a vendor's service plus task plus Run key show up together. A service inside a shared svchost is matched by its DLL; programs that run other code (rundll32, script hosts, svchost...) are not matched, as the file says nothing about what runs. WMI isn't checked (said on the result). New helper `Get-BkProgramFile` gives the file(s) any scan item runs. Adapter `Get-BkScheduledTaskRunInfo` gives a task's last run, its result in hex with plain words for the common codes, and its next run. New shared helper `Test-BkNotFoundError`, also used by `Get-BkNetEndpoint`. Not called by the scan; `Get-BloatInfo` will, in PR 016 (PR 015).
+
 ## [0.11.0] - Unreleased
 
 ### Added
