@@ -26,7 +26,7 @@ Get-BkOrigin -Path <file> -Program <list>   (Enrich, new: no system access)
    3. nothing → $null
 ```
 
-Two functions, so the matching is a pure function tested with plain lists, and the card (PR 015) reads the registry once even when it asks about several files.
+Two functions, so the matching is a pure function tested with plain lists, and the card (PR 016, after the epic split) reads the registry once even when it asks about several files.
 
 ## 2. Output
 
@@ -138,7 +138,7 @@ Reviews run: built-in code review (high), then standards and spec review by two 
 | A two-part folder name is a package family, not a full name; any folder called `WindowsApps` was taken for the Store | `PackageFamilyName` for those, and only under SystemApps or the app-alias folder |
 | The file path wasn't cleaned up like the program folders (`C:/...`, `%ProgramFiles%`) | Cleaned the same way |
 | An empty program list arriving as `$null` failed to bind | Accepted |
-| In 32-bit PowerShell the Uninstall keys are redirected | `Get-BloatInfo` (PR 015) will refuse 32-bit PowerShell like `Invoke-BloatScan`; noted in the epic outline |
+| In 32-bit PowerShell the Uninstall keys are redirected | `Get-BloatInfo` (PR 016, after the epic split) will refuse 32-bit PowerShell like `Invoke-BloatScan`; noted in the epic outline |
 | The job-timeout change isn't origin work | Kept here and listed in §4: the suite hung once (about 55 minutes) while testing this PR, and the only test that waits on another process now fails after 120 s instead. Not reproduced since; every later run took 1 to 3 minutes |
 
 Found while testing, before the review: a bare uninstaller name (`MsiExec.exe`) gave an empty folder, which every path "starts with", so one MSI program claimed every file. Only full paths count now.

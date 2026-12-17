@@ -80,7 +80,7 @@ Each ancestor and child is a `BloatKiller.ProcessRef`: `{ ProcessId; Name; Path;
 
 **Security:** read-only. `GetOwner` reads the process token's user; no change.
 
-**Realistic failure:** not run as administrator, `GetOwner` is refused for SYSTEM processes. Handled: the adapter throws, the card (PR 015) shows the owner as unknown with the reason.
+**Realistic failure:** not run as administrator, `GetOwner` is refused for SYSTEM processes. Handled: the adapter throws, the card (PR 016, after the epic split) shows the owner as unknown with the reason.
 
 ### 2. Code quality
 | Severity | Finding | Change to plan |
