@@ -190,4 +190,4 @@ Every PR had: a written plan with a self-review (§11); tests on PowerShell 7 an
 | 6. Not administrator | Spooler: `owner unknown: ... GetOwner returned 2` (Windows refused the owner of a SYSTEM process to a normal user). The note is shown, no failure: as designed |
 | 7. Error ID | No output, no error |
 
-**Carried into Epic 03 (not blocking):** the scheduled-task reading time (27.9 s of 31.7 s); a card taking about 6 s (most likely the file signature and hash reads and the registry-wide Origin scan; to be measured with `-Verbose` first); **still open: PLAN.md §2 lists `Get-BloatInfo -Id/-Service`, which PR 016 did not build** (recommended: change PLAN §2 to "by name or from the pipeline"; needs your OK, as it changes PLAN's interface).
+**Carried into Epic 03 (not blocking):** the scheduled-task reading time (27.9 s of 31.7 s); a card taking about 6 s (most likely the file signature and hash reads and the registry-wide Origin scan; to be measured with `-Verbose` first); PLAN.md §2's `Get-BloatInfo -Id/-Service` (not built in PR 016) is changed to "by name or from the pipeline", at your request.

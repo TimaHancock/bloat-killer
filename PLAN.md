@@ -47,7 +47,7 @@ A Windows tool that finds programs, services, startup entries and scheduled task
 | Command | Purpose |
 |---|---|
 | `Invoke-BloatScan` | Collects processes, services, startup items and tasks; enriches and classifies them |
-| `Get-BloatInfo -Name <x> \| -Id <pid> \| -Service <x>` | Shows a rich **context card** for a single item (§4) |
+| `Get-BloatInfo <name> [-Scan]`, or items piped from a scan | Shows a rich **context card** for a single item (§4) |
 | `Show-BloatInfo` | Opens the same card as a local HTML page |
 | `Export-BloatInfoCard -Redact` | Text version of the card with your username, hostname, domain and user paths removed, to paste to the AI if you choose |
 | `Select-BloatItem` | Opens `Out-GridView -PassThru` so you can tick the items to act on |
