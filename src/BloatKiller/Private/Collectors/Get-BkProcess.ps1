@@ -156,7 +156,11 @@ function Get-BkProcess {
                 if ([int]$child.ProcessId -eq $processId) {
                     continue
                 }
-                if ($null -eq $startTime -or $null -eq $child.CreationDate -or [datetime]$child.CreationDate -ge $startTime) {
+                $childStart = $null
+                if ($null -ne $child.CreationDate) {
+                    $childStart = [datetime]$child.CreationDate
+                }
+                if (Test-BkStartedInOrder -Earlier $startTime -Later $childStart) {
                     $childCount++
                 }
             }
