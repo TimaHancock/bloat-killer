@@ -7,8 +7,9 @@ function Get-BkScheduledTask {
         One CIM query (MSFT_ScheduledTask, the data behind Get-ScheduledTask),
         then per task:
           - State and RunLevel numbers become names (State 1 = Disabled, ...).
-          - Each trigger's kind comes from its CIM class name
-            (MSFT_TaskLogonTrigger -> AtLogon); a repetition such as PT1H
+          - Each trigger's kind comes from its CIM class name,
+            read from CimSystemProperties.ClassName rather than the slow
+            CimClass (MSFT_TaskLogonTrigger -> AtLogon); a repetition such as PT1H
             becomes a [timespan].
           - Each Exec action's program is normalised (quotes removed,
             %VARIABLES% expanded). Per-user variables (%LOCALAPPDATA% and so
@@ -77,15 +78,19 @@ function Get-BkScheduledTask {
         [string]$Value
     }
 
-    # A nested CIM object's class name. Real CIM objects carry CimClass; if it
-    # is missing, the class is the last part of the CIM type name, with or
-    # without a namespace ("...#Root/.../TaskScheduler/MSFT_TaskLogonTrigger"
-    # or "...#MSFT_TaskLogonTrigger").
+    # A nested CIM object's class name. Real CIM objects carry it in
+    # CimSystemProperties.ClassName, a plain field read locally. CimClass is
+    # deliberately not read: on a real object it builds the whole class
+    # description (and may ask Windows for it), which made reading hundreds of
+    # tasks slow. If the field is missing or empty, the class is the last part
+    # of the CIM type name, with or without a namespace
+    # ("...#Root/.../TaskScheduler/MSFT_TaskLogonTrigger" or
+    # "...#MSFT_TaskLogonTrigger").
     $classOf = {
         param([psobject] $Item)
-        $cimClass = $Item.PSObject.Properties['CimClass']
-        if ($null -ne $cimClass -and $null -ne $cimClass.Value -and $cimClass.Value.CimClassName) {
-            return [string]$cimClass.Value.CimClassName
+        $system = $Item.PSObject.Properties['CimSystemProperties']
+        if ($null -ne $system -and $null -ne $system.Value -and $system.Value.ClassName) {
+            return [string]$system.Value.ClassName
         }
         foreach ($typeName in $Item.PSObject.TypeNames) {
             if ($typeName -match '[#/](MSFT_\w+)$') {
@@ -94,7 +99,6 @@ function Get-BkScheduledTask {
         }
         $null
     }
-
 
     # An Exec action's program. Per-user variables are expanded only when the
     # task runs as the current user: "DOMAIN\name" must match both parts,

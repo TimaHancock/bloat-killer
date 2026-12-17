@@ -132,7 +132,7 @@ Describe 'Get-BkScheduledTask' {
             )
         }
 
-        It 'reads the trigger kind from the CIM type name when CimClass is missing, with or without a namespace' {
+        It 'reads the trigger kind from the CIM type name when CimSystemProperties is missing, with or without a namespace' {
             (Get-ByFullName '\FakeVendor\FakeVendorTelemetry').Triggers[0].Type | Should -Be 'AtStartup'
             (Get-ByFullName '\FakeBroken').Triggers[2].Type | Should -Be 'AtLogon'
         }
@@ -311,8 +311,97 @@ Describe 'Get-BkScheduledTask' {
         }
     }
 
-    Context 'one damaged task' {
+    Context 'the CimClass property is never read' {
         BeforeAll {
+            # CimClass is the slow read on a real CIM object. Here it throws, so
+            # the collector can only succeed by not touching it.
+            $fresh = @(Get-Content -Path (Join-Path $fixtures 'MSFT_ScheduledTask.json') -Raw | ConvertFrom-Json | ForEach-Object { $_ })
+            foreach ($item in @($fresh.Triggers) + @($fresh.Actions)) {
+                if ($null -ne $item) {
+                    $item | Add-Member -MemberType ScriptProperty -Name CimClass -Value { throw 'CimClass was read' }
+                    if ($null -ne $item.PSObject.Properties['_typeName']) {
+                        $item.PSObject.TypeNames.Insert(0, $item._typeName)
+                    }
+                }
+            }
+            $script:Fresh = $fresh
+            Mock -CommandName Get-BkCimInstance -ModuleName BloatKiller -MockWith { $script:Fresh }
+            $script:Result = @(Invoke-Collector)
+        }
+
+        It 'returns every task and skips none' {
+            $Result.Count | Should -Be 7
+            Should -Invoke Write-Verbose -ModuleName BloatKiller -Scope Context -Times 0 -Exactly -ParameterFilter {
+                $Message -like 'Skipped task*'
+            }
+        }
+
+        It 'still reads every trigger kind and action type' {
+            ($Result | ForEach-Object { '{0}: {1}' -f $_.Name, ($_.Triggers.Type -join ',') }) | Should -Be @(
+                'FakeVendorUpdateTask: AtLogon,Daily'
+                'FakeVendorTelemetry: AtStartup'
+                'FakeComTask: OnIdle'
+                'FakeOrphanCom: Once'
+                'FakeOnDemand: '
+                'FakeEventTask: OnEvent,OnSessionChange,Other,Weekly,OnRegistration'
+                'FakeBroken: Daily,Daily,AtLogon'
+            )
+            (Get-ByFullName '\FakeVendor\FakeVendorUpdateTask').Actions[0].Type | Should -Be 'Exec'
+            (Get-ByFullName '\Microsoft\Windows\FakeMaintenance\FakeComTask').Actions[0].Type | Should -Be 'ComHandler'
+        }
+    }
+
+    Context 'a real in-memory CimInstance' {
+        BeforeAll {
+            # Built in memory; nothing is queried.
+            $instance = [Microsoft.Management.Infrastructure.CimInstance]::new('MSFT_TaskLogonTrigger', 'Root/Microsoft/Windows/TaskScheduler')
+            $instance.CimInstanceProperties.Add([Microsoft.Management.Infrastructure.CimProperty]::Create('Enabled', $true, [Microsoft.Management.Infrastructure.CimType]::Boolean, [Microsoft.Management.Infrastructure.CimFlags]::None))
+            $instance.CimInstanceProperties.Add([Microsoft.Management.Infrastructure.CimProperty]::Create('Repetition', $null, [Microsoft.Management.Infrastructure.CimType]::String, [Microsoft.Management.Infrastructure.CimFlags]::NullValue))
+            $script:Real = [pscustomobject]@{
+                TaskName = 'FakeRealCim'; TaskPath = '\'; State = 3; Author = $null; Description = $null
+                Principal = [pscustomobject]@{ UserId = 'SYSTEM'; GroupId = $null; RunLevel = 0 }
+                Settings = [pscustomobject]@{ Hidden = $false }
+                Triggers = @($instance); Actions = @()
+            }
+            Mock -CommandName Get-BkCimInstance -ModuleName BloatKiller -MockWith { $script:Real }
+            $script:Result = @(Invoke-Collector)
+        }
+
+        It 'reads the kind of a trigger from the real object' {
+            $Result.Count | Should -Be 1
+            $Result[0].Triggers[0].Type | Should -Be 'AtLogon'
+        }
+    }
+
+    Context 'objects with a missing or empty class name' {
+        BeforeAll {
+            $emptyName = [pscustomobject]@{ CimSystemProperties = [pscustomobject]@{ ClassName = '' }; Enabled = $true; Repetition = $null }
+            $emptyName.PSObject.TypeNames.Insert(0, 'Microsoft.Management.Infrastructure.CimInstance#Root/Microsoft/Windows/TaskScheduler/MSFT_TaskDailyTrigger')
+            $noSource = [pscustomobject]@{ Enabled = $true; Repetition = $null }
+            $noSourceAction = [pscustomobject]@{ Id = $null }
+            $script:Odd = [pscustomobject]@{
+                TaskName = 'FakeOdd'; TaskPath = '\'; State = 3; Author = $null; Description = $null
+                Principal = [pscustomobject]@{ UserId = 'SYSTEM'; GroupId = $null; RunLevel = 0 }
+                Settings = [pscustomobject]@{ Hidden = $false }
+                Triggers = @($emptyName, $noSource); Actions = @($noSourceAction)
+            }
+            Mock -CommandName Get-BkCimInstance -ModuleName BloatKiller -MockWith { $script:Odd }
+            $script:Result = @(Invoke-Collector)
+        }
+
+        It 'falls through an empty ClassName to the type name' {
+            $Result[0].Triggers[0].Type | Should -Be 'Daily'
+        }
+
+        It 'keeps the task and reads Other when there is no source at all' {
+            $Result.Count | Should -Be 1
+            $Result[0].Triggers[1].Type | Should -Be 'Other'
+            $Result[0].Actions[0].Type | Should -Be 'Other'
+            $Result[0].Actions[0].Command | Should -BeNullOrEmpty
+        }
+    }
+
+    Context 'one damaged task' {        BeforeAll {
             # A row missing its Principal property: strict mode throws when it is read.
             $script:Damaged = [pscustomobject]@{ TaskName = 'FakeDamaged'; TaskPath = '\'; State = 3 }
             Mock -CommandName Get-BkCimInstance -ModuleName BloatKiller -MockWith { @($script:Damaged) + $script:Tasks }
