@@ -3,6 +3,11 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.10.0] - Unreleased
+
+### Added
+- Lineage, owner and svchost breakdown for the context card: `Get-BkLineage` gives the chain of parents that started a process (stopping where the parent exited or its ID was reused, told apart by start time) and the processes it started; `Get-BkHostedService` lists the services inside one process (which services share an svchost, and a service's process); adapter `Get-BkProcessOwner` gives the account a process runs as (CIM `GetOwner`, one process). Not called by the scan; `Get-BloatInfo` will, in PR 015 (PR 013).
+
 ## [0.9.0] - Unreleased
 
 ### Added
