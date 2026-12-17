@@ -14,9 +14,13 @@ function Get-BkNetEndpoint {
             { Protocol ('TCP' or 'UDP'); LocalAddress; LocalPort; RemoteAddress;
               RemotePort; State }. State is the TCP state as text (Listen,
             Established, ...). UDP has no remote side or state: $null.
-          - None found (Windows reports ObjectNotFound, also when the process
+          - None found (the cmdlet's own "not found" error, error ID
+            CmdletizationQuery_NotFound_OwningProcess, also when the process
             has exited) -> nothing for that protocol.
-          - Any other error -> thrown.
+          - Process ID 0 (System Idle) -> nothing, no query: Windows lists
+            closed connections waiting to time out under ID 0; they belong to
+            no process.
+          - Any other error, including a missing NetTCPIP module -> thrown.
 
     .PARAMETER ProcessId
         The process.
@@ -34,12 +38,16 @@ function Get-BkNetEndpoint {
         [int] $ProcessId
     )
 
+    if ($ProcessId -eq 0) {
+        return
+    }
     foreach ($protocol in 'TCP', 'UDP') {
         $command = if ($protocol -eq 'TCP') { 'Get-NetTCPConnection' } else { 'Get-NetUDPEndpoint' }
         try {
             $rows = @(& $command -OwningProcess $ProcessId -ErrorAction Stop)
         } catch {
-            if ($_.CategoryInfo.Category -ne [System.Management.Automation.ErrorCategory]::ObjectNotFound) {
+            # Match the error ID, not only the category: a missing command is also ObjectNotFound.
+            if ($_.FullyQualifiedErrorId -notlike 'CmdletizationQuery_NotFound*') {
                 throw
             }
             continue

@@ -1,7 +1,7 @@
 <#
     Tests for the Get-BkNetEndpoint adapter. Get-NetTCPConnection and
     Get-NetUDPEndpoint are faked with made-up rows; every test checks that the
-    fakes ran, so no real query is made.
+    fakes ran (or, for ID 0, that neither was asked), so no real query is made.
 #>
 
 BeforeAll {
@@ -12,12 +12,15 @@ BeforeAll {
         InModuleScope BloatKiller { @(Get-BkNetEndpoint -ProcessId 4242) }
     }
 
-    # Windows reports "no rows for this process" as an ObjectNotFound error;
-    # with -ErrorAction Stop it ends the call, so the fakes throw it.
-    function New-ErrorRecord([string] $Category) {
+    # Errors the fakes throw (with -ErrorAction Stop an error ends the call).
+    # Windows reports "no rows for this process" with its own error ID.
+    function New-ErrorRecord([string] $Category, [string] $ErrorId) {
         [System.Management.Automation.ErrorRecord]::new(
-            [System.Exception]::new('Fake: no matching objects found'), 'FakeError',
+            [System.Exception]::new('Fake: no matching objects found'), $ErrorId,
             [System.Management.Automation.ErrorCategory]$Category, $null)
+    }
+    function New-NotFound {
+        New-ErrorRecord 'ObjectNotFound' 'CmdletizationQuery_NotFound_OwningProcess,Get-NetTCPConnection'
     }
 
     # The real cmdlet gives State as a Windows enum, not text.
@@ -77,11 +80,11 @@ Describe 'Get-BkNetEndpoint' {
         ) {
             $script:MissingProtocol = $Missing
             Mock -CommandName Get-NetTCPConnection -ModuleName BloatKiller -MockWith {
-                if ($script:MissingProtocol -eq 'TCP') { throw (New-ErrorRecord 'ObjectNotFound') }
+                if ($script:MissingProtocol -eq 'TCP') { throw (New-NotFound) }
                 else { [pscustomobject]@{ LocalAddress = '192.0.2.10'; LocalPort = [uint16]80; RemoteAddress = '0.0.0.0'; RemotePort = [uint16]0; State = $script:Listen } }
             }
             Mock -CommandName Get-NetUDPEndpoint -ModuleName BloatKiller -MockWith {
-                if ($script:MissingProtocol -eq 'UDP') { throw (New-ErrorRecord 'ObjectNotFound') }
+                if ($script:MissingProtocol -eq 'UDP') { throw (New-NotFound) }
                 else { [pscustomobject]@{ LocalAddress = '192.0.2.10'; LocalPort = [uint16]53 } }
             }
             $result = @(Invoke-Endpoint)
@@ -92,23 +95,37 @@ Describe 'Get-BkNetEndpoint' {
         }
 
         It 'gives nothing when neither has rows' {
-            Mock -CommandName Get-NetTCPConnection -ModuleName BloatKiller -MockWith { throw (New-ErrorRecord 'ObjectNotFound') }
-            Mock -CommandName Get-NetUDPEndpoint -ModuleName BloatKiller -MockWith { throw (New-ErrorRecord 'ObjectNotFound') }
+            Mock -CommandName Get-NetTCPConnection -ModuleName BloatKiller -MockWith { throw (New-NotFound) }
+            Mock -CommandName Get-NetUDPEndpoint -ModuleName BloatKiller -MockWith { throw (New-NotFound) }
             (Invoke-Endpoint).Count | Should -Be 0
+            Should -Invoke Get-NetTCPConnection -ModuleName BloatKiller -Times 1 -Exactly
             Should -Invoke Get-NetUDPEndpoint -ModuleName BloatKiller -Times 1 -Exactly
+        }
+
+        It 'gives nothing for System Idle (ID 0) without asking' {
+            Mock -CommandName Get-NetTCPConnection -ModuleName BloatKiller -MockWith { }
+            Mock -CommandName Get-NetUDPEndpoint -ModuleName BloatKiller -MockWith { }
+            @(InModuleScope BloatKiller { Get-BkNetEndpoint -ProcessId 0 }).Count | Should -Be 0
+            Should -Invoke Get-NetTCPConnection -ModuleName BloatKiller -Times 0 -Exactly
+            Should -Invoke Get-NetUDPEndpoint -ModuleName BloatKiller -Times 0 -Exactly
         }
     }
 
     Context 'other errors' {
-        It 'passes on any other error from <Command>' -ForEach @(
-            @{ Command = 'Get-NetTCPConnection' }
-            @{ Command = 'Get-NetUDPEndpoint' }
+        It 'passes on <Kind> from <Command>' -ForEach @(
+            @{ Command = 'Get-NetTCPConnection'; Kind = 'access denied'; Category = 'PermissionDenied'; ErrorId = 'FakeDenied' }
+            @{ Command = 'Get-NetUDPEndpoint'; Kind = 'access denied'; Category = 'PermissionDenied'; ErrorId = 'FakeDenied' }
+            # A missing command is ObjectNotFound too, and must not read as "no rows".
+            @{ Command = 'Get-NetTCPConnection'; Kind = 'a missing command'; Category = 'ObjectNotFound'; ErrorId = 'CommandNotFoundException' }
+            @{ Command = 'Get-NetUDPEndpoint'; Kind = 'a missing command'; Category = 'ObjectNotFound'; ErrorId = 'CommandNotFoundException' }
         ) {
+            $script:FakeError = New-ErrorRecord $Category $ErrorId
             Mock -CommandName Get-NetTCPConnection -ModuleName BloatKiller -MockWith { }
             Mock -CommandName Get-NetUDPEndpoint -ModuleName BloatKiller -MockWith { }
-            Mock -CommandName $Command -ModuleName BloatKiller -MockWith { throw (New-ErrorRecord 'PermissionDenied') }
+            Mock -CommandName $Command -ModuleName BloatKiller -MockWith { throw $script:FakeError }
             { Invoke-Endpoint } | Should -Throw -ExpectedMessage '*Fake: no matching*'
-            Should -Invoke $Command -ModuleName BloatKiller -Times 1 -Exactly
+            Should -Invoke Get-NetTCPConnection -ModuleName BloatKiller -Times 1 -Exactly
+            Should -Invoke Get-NetUDPEndpoint -ModuleName BloatKiller -Times ([int]($Command -eq 'Get-NetUDPEndpoint')) -Exactly
         }
     }
 }

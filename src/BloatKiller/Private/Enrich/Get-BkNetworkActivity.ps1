@@ -8,18 +8,20 @@ function Get-BkNetworkActivity {
         section 4.1), from Get-BkNetEndpoint.
 
         Listening: TCP in state Listen, and every UDP endpoint (UDP has no
-        connections; an open port is all there is). NetworkReachable is $false
+        connections; an open port is all there is, so a client's UDP port, such
+        as a browser's or a DNS lookup's, is listed too). NetworkReachable is $false
         for a loopback address (127.x.x.x, ::1, also IPv4 loopback written as
         IPv6), so only programs on this computer can connect; $true otherwise,
         including 0.0.0.0 and :: (every network card). The firewall may still
         block a reachable port: this says what the program asked for.
 
         Connections: TCP in any other state except Bound (which has no remote
-        side). IsLoopback says the other end is a program on this computer.
+        side). IsLoopback says the other end is a program on this computer: a
+        loopback address, or the connection's own local address. (Another
+        address of this computer is not recognised.)
 
-        An address that does not parse counts as not loopback. Process ID 0
-        (System Idle) gives empty lists without a query: Windows lists closed
-        connections waiting to time out under ID 0; they are not its own.
+        An address that does not parse counts as not loopback. Addresses are
+        sorted as text.
 
     .PARAMETER ProcessId
         The process.
@@ -54,7 +56,7 @@ function Get-BkNetworkActivity {
         [System.Net.IPAddress]::IsLoopback($address)
     }
 
-    $endpoints = if ($ProcessId -eq 0) { @() } else { @(Get-BkNetEndpoint -ProcessId $ProcessId) }
+    $endpoints = @(Get-BkNetEndpoint -ProcessId $ProcessId)
 
     $listening = @(
         $endpoints | Where-Object { $_.Protocol -eq 'UDP' -or $_.State -eq 'Listen' } | ForEach-Object {
@@ -75,7 +77,7 @@ function Get-BkNetworkActivity {
                 RemoteAddress = $_.RemoteAddress
                 RemotePort    = $_.RemotePort
                 State         = $_.State
-                IsLoopback    = & $isLoopback $_.RemoteAddress
+                IsLoopback    = (& $isLoopback $_.RemoteAddress) -or $_.RemoteAddress -eq $_.LocalAddress
             }
         } | Sort-Object -Property RemoteAddress, RemotePort, LocalPort
     )

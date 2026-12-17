@@ -20,8 +20,8 @@ BeforeAll {
         }
     }
 
-    function Invoke-Activity([int] $ProcessId = 4242) {
-        InModuleScope BloatKiller -Parameters @{ Id = $ProcessId } { param($Id) Get-BkNetworkActivity -ProcessId $Id }
+    function Invoke-Activity {
+        InModuleScope BloatKiller { Get-BkNetworkActivity -ProcessId 4242 }
     }
 }
 
@@ -94,6 +94,11 @@ Describe 'Get-BkNetworkActivity' {
             Mock -CommandName Get-BkNetEndpoint -ModuleName BloatKiller -MockWith { New-Endpoint TCP '192.0.2.10' 50000 $script:FakeAddress 443 'Established' }
             (Invoke-Activity).Connections[0].IsLoopback | Should -Be $Loopback
         }
+
+        It 'flags a connection to its own local address as loopback' {
+            Mock -CommandName Get-BkNetEndpoint -ModuleName BloatKiller -MockWith { New-Endpoint TCP '192.0.2.10' 50000 '192.0.2.10' 9000 'Established' }
+            (Invoke-Activity).Connections[0].IsLoopback | Should -BeTrue
+        }
     }
 
     Context 'nothing to show' {
@@ -105,12 +110,5 @@ Describe 'Get-BkNetworkActivity' {
             Should -Invoke Get-BkNetEndpoint -ModuleName BloatKiller -Times 1 -Exactly
         }
 
-        It 'gives empty lists for System Idle (ID 0) without asking' {
-            Mock -CommandName Get-BkNetEndpoint -ModuleName BloatKiller -MockWith { New-Endpoint TCP '192.0.2.10' 50000 '198.51.100.7' 443 'TimeWait' }
-            $result = Invoke-Activity -ProcessId 0
-            $result.Listening.Count | Should -Be 0
-            $result.Connections.Count | Should -Be 0
-            Should -Invoke Get-BkNetEndpoint -ModuleName BloatKiller -Times 0 -Exactly
-        }
     }
 }
