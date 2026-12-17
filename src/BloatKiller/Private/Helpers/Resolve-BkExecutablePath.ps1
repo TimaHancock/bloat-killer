@@ -45,22 +45,11 @@ function Resolve-BkExecutablePath {
         [string] $Path
     )
 
-    # Cleaned-up text with '/' read as '\' (Windows accepts both), or $null.
-    $normalise = {
-        param([AllowNull()][string] $Text)
-        $clean = ConvertTo-BkExpandedPath -Path $Text
-        if ($null -ne $clean) {
-            $clean.Replace('/', '\')
-        }
-    }
-    # A full path: C:\... or \\server\...
-    $isFull = { param([AllowNull()][string] $Text) $Text -match '^[A-Za-z]:\\' -or "$Text".StartsWith('\\') }
-
-    $text = & $normalise $Path
+    $text = ConvertTo-BkWindowsPath -Path $Path
     if ($null -eq $text) {
         return $null
     }
-    if (& $isFull $text) {
+    if (Test-BkFullPath $text) {
         return $text
     }
     # A relative path with a folder can't be placed; a name with characters a
@@ -75,9 +64,9 @@ function Resolve-BkExecutablePath {
 
     $folders = New-Object -TypeName 'System.Collections.Generic.List[string]'
     foreach ($folder in @("$env:SystemRoot\System32", "$env:SystemRoot\System", $env:SystemRoot) + @("$env:Path" -split ';')) {
-        $clean = & $normalise $folder
+        $clean = ConvertTo-BkWindowsPath $folder
         # A relative PATH entry (., bin) depends on the current folder: skipped.
-        if (& $isFull $clean) {
+        if (Test-BkFullPath $clean) {
             $clean = $clean.TrimEnd('\')
             if (-not ($folders -contains $clean)) {
                 $folders.Add($clean)
@@ -101,8 +90,8 @@ function Resolve-BkExecutablePath {
     foreach ($hive in 'HKCU', 'HKLM') {
         $key = Read-BkRegistryKey -Path "${hive}:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\$name"
         if ($null -ne $key) {
-            $registered = & $normalise ([string]$key.Values[''])
-            if (& $isFull $registered) {
+            $registered = ConvertTo-BkWindowsPath ([string]$key.Values[''])
+            if (Test-BkFullPath $registered) {
                 return $registered
             }
         }

@@ -1,0 +1,55 @@
+{
+  "_note": "Made-up Uninstall registry entries for Get-BkInstalledProgram tests, keyed by the exact path the function reads. FakeLocked's key is locked (the test mock throws). The WOW6432Node root is the only one listing a missing subkey (FakeGone).",
+
+  "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall": {
+    "SubKeyNames": ["FakeSuite", "{11111111-AAAA-BBBB-CCCC-222222222222}", "FakeNoName", "FakeUpdate", "FakeLocked", "FakeSystem"]
+  },
+  "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\FakeSuite": {
+    "Values": {
+      "DisplayName": " Fake Suite ",
+      "Publisher": "Fake Vendor Ltd",
+      "DisplayVersion": "1.2",
+      "InstallDate": "20260301",
+      "InstallLocation": "C:\\Program Files\\FakeVendor\\",
+      "DisplayIcon": "\"C:\\Program Files\\FakeVendor\\suite.exe\",0",
+      "UninstallString": "\"C:\\Program Files\\FakeVendor\\uninstall.exe\" /S"
+    }
+  },
+  "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{11111111-AAAA-BBBB-CCCC-222222222222}": {
+    "Values": {
+      "DisplayName": "Fake Msi Tool",
+      "Publisher": "Fake Msi Corp",
+      "DisplayVersion": "3.0.1",
+      "InstallDate": "2026-03-01",
+      "InstallLocation": "",
+      "UninstallString": "MsiExec.exe /X{11111111-AAAA-BBBB-CCCC-222222222222}",
+      "WindowsInstaller": 1
+    }
+  },
+  "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\FakeNoName": {
+    "Values": { "UninstallString": "C:\\Fake\\noname.exe" }
+  },
+  "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\FakeUpdate": {
+    "Values": { "DisplayName": "Update for Fake Suite", "ParentKeyName": "FakeSuite" }
+  },
+  "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\FakeSystem": {
+    "Values": { "DisplayName": "Fake Runtime", "SystemComponent": 1 }
+  },
+  "HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall": {
+    "SubKeyNames": ["FakeOld32", "FakeGone"]
+  },
+  "HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\FakeOld32": {
+    "Values": { "DisplayName": "Fake Old Tool", "InstallLocation": "C:\\Program Files (x86)\\FakeOld" }
+  },
+  "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall": {
+    "SubKeyNames": ["FakeChatUser"]
+  },
+  "HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\FakeChatUser": {
+    "Values": {
+      "DisplayName": "Fake Chat",
+      "Publisher": "Contoso",
+      "InstallLocation": "%BK_TEST_PROFILE%\\AppData\\Local\\FakeChat",
+      "DisplayIcon": "%BK_TEST_PROFILE%\\AppData\\Local\\FakeChat\\app.ico"
+    }
+  }
+}

@@ -13,7 +13,7 @@
 | 012 | Origin: the installed program that owns a file (Uninstall entries, which include MSI products; machine-wide or per-user from where the entry is), or its Store package | Origin |
 | 013 | Lineage: parent chain, children, command line, and the account a process runs as (deferred from PR 002). svchost breakdown: which services share a process, so a service's CPU and memory can be shown (deferred from PR 006) | Lineage, For svchost |
 | 014 | Network: listening ports and remote connections per process. The rest of Behaviour (CPU now and average, memory, handles, threads, uptime) already comes from the process collector | Behaviour |
-| 015 | `Get-BloatInfo`: the card, including every way the same program starts that the collectors know, and for a scheduled task its last run, last result and next run (deferred from PR 005) | all of the above, How it starts |
+| 015 | `Get-BloatInfo`: the card, including every way the same program starts that the collectors know, and for a scheduled task its last run, last result and next run (deferred from PR 005). Refuses 32-bit PowerShell on 64-bit Windows like `Invoke-BloatScan` (registry views would be redirected; PR 012 review) | all of the above, How it starts |
 | 016 | `Show-BloatInfo` (HTML) and `Export-BloatInfoCard -Redact` | presentation |
 
 **Phase 2 is done when** (PLAN §7): a made-up item renders a complete card, and redaction removes the username, computer name and domain (not just profile paths).
