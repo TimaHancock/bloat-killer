@@ -42,6 +42,29 @@ Describe 'Get-BkCardSection' {
         (Get-Section (New-BkFakeCard) | Where-Object Label -EQ 'Network').Text | Should -Match '(?<!\[)198\.51\.100\.7:443'
     }
 
+    It 'shows a section that fails as ? with the reason, and the others still' {
+        $card = New-BkFakeCard
+        $broken = [pscustomobject]@{ Status = 'Valid' }
+        $broken | Add-Member -MemberType ScriptMethod -Name ToString -Value { throw 'Fake: broken field' } -Force
+        $card.File.SignatureStatus = $broken
+        $sections = Get-Section $card
+        ($sections | Where-Object Label -EQ 'Signature').Text | Should -BeLike '? (could not show this part:*'
+        ($sections | Where-Object Label -EQ 'SHA256').Text | Should -Not -BeNullOrEmpty
+        ($sections | Where-Object Label -EQ 'Running').Text | Should -BeLike 'PID 1001*'
+    }
+
+    It 'skips a task run that names no task (an older card)' {
+        $card = New-BkFakeCard
+        $card.TaskRuns = @([pscustomobject]@{ Task = $null; RunInfo = $null; Error = 'x' }) + @($card.TaskRuns)
+        (Get-Section $card | Where-Object Label -EQ 'How it starts').Text | Should -Match 'Task \\FakeVendor\\Update \(Ready; Logon, Daily; last run never'
+    }
+
+    It 'gives one section''s text for the view' {
+        InModuleScope BloatKiller -Parameters @{ Card = (New-BkFakeCard) } {
+            param($Card) Get-BkCardSectionText -Card $Card -Label 'Name'
+        } | Should -BeExactly 'fakeupdater.exe'
+    }
+
     It 'renders a card that lacks fields (read back from a file, or older)' {
         $partial = [pscustomobject]@{ PSTypeName = 'BloatKiller.InfoCard'; Kind = 'Service'; Name = 'FakeSvc' }
         $sections = Get-Section $partial

@@ -51,6 +51,23 @@ Describe 'ConvertTo-BkRedactedText' {
             Invoke-Redact 'FAKEPC01\ann' (New-Card -Owners @('FAKEPC01\ann')) | Should -BeExactly '<computer>\<user>'
         }
 
+        It 'replaces the accounts of the services and tasks the card lists' {
+            $card = New-Card
+            $card | Add-Member -NotePropertyName StartMethods -NotePropertyValue ([pscustomobject]@{
+                    Services       = @([pscustomobject]@{ Account = 'OTHERDOM\svc_backup' })
+                    ScheduledTasks = @([pscustomobject]@{ RunAs = 'erin' })
+                })
+            Invoke-Redact 'as OTHERDOM\svc_backup; erin' $card | Should -BeExactly 'as <domain>\<user>; <user>'
+        }
+
+        It 'works on a card that lacks fields (read back from a file)' {
+            Invoke-Redact 'ann on FAKEPC01' ([pscustomobject]@{ Kind = 'Service'; Name = 'FakeSvc' }) | Should -BeExactly '<user> on <computer>'
+        }
+
+        It 'never replaces inside a placeholder (a user named User)' {
+            Invoke-Redact 'Owner\User; <user>' (New-Card -Owners @('Owner\User')) | Should -BeExactly '<domain>\<user>; <user>'
+        }
+
         It 'keeps built-in and service accounts, which name no one' {
             $card = New-Card -Owners @('NT AUTHORITY\LOCAL SERVICE', 'NT SERVICE\FakeSvc') -ItemFields @{ Account = 'LocalSystem' }
             $text = 'NT AUTHORITY\LOCAL SERVICE; NT SERVICE\FakeSvc; LocalSystem; NETWORK SERVICE; BUILTIN\Users'
@@ -59,14 +76,27 @@ Describe 'ConvertTo-BkRedactedText' {
     }
 
     Context 'patterns' {
+        It 'ends an unquoted profile folder name at <Why>' -ForEach @(
+            @{ Why = 'an option'; Text = 'app.exe --home C:\Users\zed --verbose'; Expected = 'app.exe --home C:\Users\<user> --verbose' }
+            @{ Why = 'a semicolon'; Text = 'C:\Users\zed;D:\Tools'; Expected = 'C:\Users\<user>;D:\Tools' }
+            @{ Why = 'a forward slash'; Text = '--cfg C:/Users/zed/app.ini'; Expected = '--cfg C:/Users/<user>/app.ini' }
+            @{ Why = 'the end'; Text = 'cd C:\Users\zed'; Expected = 'cd C:\Users\<user>' }
+        ) {
+            Invoke-Redact $Text | Should -BeExactly $Expected
+        }
+
+        It 'replaces a private address ending a sentence, not a longer dotted number' {
+            Invoke-Redact 'From 10.1.2.3. Version 10.2.0.15.3 and 1.10.2.0.15' | Should -BeExactly 'From <private-ip>. Version 10.2.0.15.3 and 1.10.2.0.15'
+        }
+
         It 'replaces any user''s profile folder, keeping Public and Default' {
             Invoke-Redact 'C:\Users\zed\AppData\x.exe; "C:\Users\Some One\a.exe"; C:\Users\Public\p.exe; C:\Users\Default\d' |
                 Should -BeExactly 'C:\Users\<user>\AppData\x.exe; "C:\Users\<user>\a.exe"; C:\Users\Public\p.exe; C:\Users\Default\d'
         }
 
-        It 'replaces account IDs' {
-            Invoke-Redact 'HKU\S-1-5-21-1111111111-2222222222-3333333333-1001\Software; S-1-5-18' |
-                Should -BeExactly 'HKU\<SID>\Software; S-1-5-18'
+        It 'replaces account IDs, Entra ID ones too' {
+            Invoke-Redact 'HKU\S-1-5-21-1111111111-2222222222-3333333333-1001\Software; S-1-12-1-111-222-333-444; S-1-5-18' |
+                Should -BeExactly 'HKU\<SID>\Software; <SID>; S-1-5-18'
         }
 
         It 'replaces private address <Address>' -ForEach @(

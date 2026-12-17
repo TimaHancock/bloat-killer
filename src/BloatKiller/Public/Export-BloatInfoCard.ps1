@@ -16,12 +16,15 @@ function Export-BloatInfoCard {
         Read the text before you share it: a name written some other way
         (an email address, a nickname) isn't caught.
 
+        With no cards (a name that matched nothing) it warns and writes
+        nothing, so an earlier file is left as it was.
+
         Without -Path the text is returned (pipe it to Set-Clipboard). With
         -Path it is written there as UTF-8 and nothing is returned; -WhatIf
         shows what would be written.
 
     .PARAMETER Card
-        Cards from Get-BloatInfo, from the pipeline.
+        Cards from Get-BloatInfo, from the pipeline or as a list.
 
     .PARAMETER Redact
         Take out the details that identify you and this computer.
@@ -44,7 +47,7 @@ function Export-BloatInfoCard {
     [OutputType([string])]
     param(
         [Parameter(Mandatory = $true, ValueFromPipeline = $true)]
-        [psobject] $Card,
+        [psobject[]] $Card,
 
         [switch] $Redact,
 
@@ -57,20 +60,26 @@ function Export-BloatInfoCard {
     }
 
     process {
-        $lines = foreach ($section in Get-BkCardSection -Card $Card) {
-            if ($section.Text) {
-                # Lines after the first are indented under their label.
-                '{0}: {1}' -f $section.Label, ($section.Text -replace "`r?`n", "$newLine    ")
+        foreach ($one in $Card) {
+            $lines = foreach ($section in Get-BkCardSection -Card $one) {
+                if ($section.Text) {
+                    # Lines after the first are indented under their label.
+                    '{0}: {1}' -f $section.Label, ($section.Text -replace "`r?`n", "$newLine    ")
+                }
             }
+            $text = $lines -join $newLine
+            if ($Redact) {
+                $text = ConvertTo-BkRedactedText -Text $text -Card $one
+            }
+            $blocks.Add($text)
         }
-        $text = $lines -join $newLine
-        if ($Redact) {
-            $text = ConvertTo-BkRedactedText -Text $text -Card $Card
-        }
-        $blocks.Add($text)
     }
 
     end {
+        if ($blocks.Count -eq 0) {
+            Write-Warning -Message 'No cards came in, so there is nothing to export.'
+            return
+        }
         $note = if ($Redact) {
             'BloatKiller context card, redacted: user, computer and domain names, other accounts, profile folders, ' +
             'account IDs and private network addresses are replaced by <user>, <computer>, <domain>, <SID> and <private-ip>. ' +

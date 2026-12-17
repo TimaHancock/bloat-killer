@@ -60,8 +60,8 @@
     </View>
     <View>
       <!-- The context card (Get-BloatInfo). The text comes from Get-BkCardSection, the one
-           rendering shared with Export-BloatInfoCard and Show-BloatInfo; each label asks it for
-           its section. Get-BkCardSection is private, so it is called inside the module. -->
+           rendering shared with Export-BloatInfoCard; each label asks Get-BkCardSectionText for
+           its section. Both are private, so the call operator runs it inside the module. -->
       <Name>BloatKiller.InfoCard</Name>
       <ViewSelectedBy>
         <TypeName>BloatKiller.InfoCard</TypeName>
@@ -72,71 +72,71 @@
             <ListItems>
               <ListItem>
                 <Label>Kind</Label>
-                <ScriptBlock>$section = { param($Card, $Label) $module = Get-Module -Name BloatKiller | Select-Object -First 1; ($module.Invoke({ param($c) Get-BkCardSection -Card $c }, $Card) | Where-Object { $_.Label -eq $Label }).Text }; . $section $_ 'Kind'</ScriptBlock>
+                <ScriptBlock>&amp; (Get-Module -Name BloatKiller | Select-Object -First 1) Get-BkCardSectionText -Card $_ -Label 'Kind'</ScriptBlock>
               </ListItem>
               <ListItem>
                 <Label>Name</Label>
-                <ScriptBlock>$section = { param($Card, $Label) $module = Get-Module -Name BloatKiller | Select-Object -First 1; ($module.Invoke({ param($c) Get-BkCardSection -Card $c }, $Card) | Where-Object { $_.Label -eq $Label }).Text }; . $section $_ 'Name'</ScriptBlock>
+                <ScriptBlock>&amp; (Get-Module -Name BloatKiller | Select-Object -First 1) Get-BkCardSectionText -Card $_ -Label 'Name'</ScriptBlock>
               </ListItem>
               <ListItem>
                 <Label>Command</Label>
-                <ScriptBlock>$section = { param($Card, $Label) $module = Get-Module -Name BloatKiller | Select-Object -First 1; ($module.Invoke({ param($c) Get-BkCardSection -Card $c }, $Card) | Where-Object { $_.Label -eq $Label }).Text }; . $section $_ 'Command'</ScriptBlock>
+                <ScriptBlock>&amp; (Get-Module -Name BloatKiller | Select-Object -First 1) Get-BkCardSectionText -Card $_ -Label 'Command'</ScriptBlock>
               </ListItem>
               <ListItem>
                 <Label>File</Label>
-                <ScriptBlock>$section = { param($Card, $Label) $module = Get-Module -Name BloatKiller | Select-Object -First 1; ($module.Invoke({ param($c) Get-BkCardSection -Card $c }, $Card) | Where-Object { $_.Label -eq $Label }).Text }; . $section $_ 'File'</ScriptBlock>
+                <ScriptBlock>&amp; (Get-Module -Name BloatKiller | Select-Object -First 1) Get-BkCardSectionText -Card $_ -Label 'File'</ScriptBlock>
               </ListItem>
               <ListItem>
                 <Label>Identity</Label>
-                <ScriptBlock>$section = { param($Card, $Label) $module = Get-Module -Name BloatKiller | Select-Object -First 1; ($module.Invoke({ param($c) Get-BkCardSection -Card $c }, $Card) | Where-Object { $_.Label -eq $Label }).Text }; . $section $_ 'Identity'</ScriptBlock>
+                <ScriptBlock>&amp; (Get-Module -Name BloatKiller | Select-Object -First 1) Get-BkCardSectionText -Card $_ -Label 'Identity'</ScriptBlock>
               </ListItem>
               <ListItem>
                 <Label>File dates</Label>
-                <ScriptBlock>$section = { param($Card, $Label) $module = Get-Module -Name BloatKiller | Select-Object -First 1; ($module.Invoke({ param($c) Get-BkCardSection -Card $c }, $Card) | Where-Object { $_.Label -eq $Label }).Text }; . $section $_ 'File dates'</ScriptBlock>
+                <ScriptBlock>&amp; (Get-Module -Name BloatKiller | Select-Object -First 1) Get-BkCardSectionText -Card $_ -Label 'File dates'</ScriptBlock>
               </ListItem>
               <ListItem>
                 <Label>Signature</Label>
-                <ScriptBlock>$section = { param($Card, $Label) $module = Get-Module -Name BloatKiller | Select-Object -First 1; ($module.Invoke({ param($c) Get-BkCardSection -Card $c }, $Card) | Where-Object { $_.Label -eq $Label }).Text }; . $section $_ 'Signature'</ScriptBlock>
+                <ScriptBlock>&amp; (Get-Module -Name BloatKiller | Select-Object -First 1) Get-BkCardSectionText -Card $_ -Label 'Signature'</ScriptBlock>
               </ListItem>
               <ListItem>
                 <Label>SHA256</Label>
-                <ScriptBlock>$section = { param($Card, $Label) $module = Get-Module -Name BloatKiller | Select-Object -First 1; ($module.Invoke({ param($c) Get-BkCardSection -Card $c }, $Card) | Where-Object { $_.Label -eq $Label }).Text }; . $section $_ 'SHA256'</ScriptBlock>
+                <ScriptBlock>&amp; (Get-Module -Name BloatKiller | Select-Object -First 1) Get-BkCardSectionText -Card $_ -Label 'SHA256'</ScriptBlock>
               </ListItem>
               <ListItem>
                 <Label>Origin</Label>
-                <ScriptBlock>$section = { param($Card, $Label) $module = Get-Module -Name BloatKiller | Select-Object -First 1; ($module.Invoke({ param($c) Get-BkCardSection -Card $c }, $Card) | Where-Object { $_.Label -eq $Label }).Text }; . $section $_ 'Origin'</ScriptBlock>
+                <ScriptBlock>&amp; (Get-Module -Name BloatKiller | Select-Object -First 1) Get-BkCardSectionText -Card $_ -Label 'Origin'</ScriptBlock>
               </ListItem>
               <ListItem>
                 <Label>How it starts</Label>
-                <ScriptBlock>$section = { param($Card, $Label) $module = Get-Module -Name BloatKiller | Select-Object -First 1; ($module.Invoke({ param($c) Get-BkCardSection -Card $c }, $Card) | Where-Object { $_.Label -eq $Label }).Text }; . $section $_ 'How it starts'</ScriptBlock>
+                <ScriptBlock>&amp; (Get-Module -Name BloatKiller | Select-Object -First 1) Get-BkCardSectionText -Card $_ -Label 'How it starts'</ScriptBlock>
               </ListItem>
               <ListItem>
                 <Label>Running</Label>
-                <ScriptBlock>$section = { param($Card, $Label) $module = Get-Module -Name BloatKiller | Select-Object -First 1; ($module.Invoke({ param($c) Get-BkCardSection -Card $c }, $Card) | Where-Object { $_.Label -eq $Label }).Text }; . $section $_ 'Running'</ScriptBlock>
+                <ScriptBlock>&amp; (Get-Module -Name BloatKiller | Select-Object -First 1) Get-BkCardSectionText -Card $_ -Label 'Running'</ScriptBlock>
               </ListItem>
               <ListItem>
                 <Label>Lineage</Label>
-                <ScriptBlock>$section = { param($Card, $Label) $module = Get-Module -Name BloatKiller | Select-Object -First 1; ($module.Invoke({ param($c) Get-BkCardSection -Card $c }, $Card) | Where-Object { $_.Label -eq $Label }).Text }; . $section $_ 'Lineage'</ScriptBlock>
+                <ScriptBlock>&amp; (Get-Module -Name BloatKiller | Select-Object -First 1) Get-BkCardSectionText -Card $_ -Label 'Lineage'</ScriptBlock>
               </ListItem>
               <ListItem>
                 <Label>Network</Label>
-                <ScriptBlock>$section = { param($Card, $Label) $module = Get-Module -Name BloatKiller | Select-Object -First 1; ($module.Invoke({ param($c) Get-BkCardSection -Card $c }, $Card) | Where-Object { $_.Label -eq $Label }).Text }; . $section $_ 'Network'</ScriptBlock>
+                <ScriptBlock>&amp; (Get-Module -Name BloatKiller | Select-Object -First 1) Get-BkCardSectionText -Card $_ -Label 'Network'</ScriptBlock>
               </ListItem>
               <ListItem>
                 <Label>Services inside</Label>
-                <ScriptBlock>$section = { param($Card, $Label) $module = Get-Module -Name BloatKiller | Select-Object -First 1; ($module.Invoke({ param($c) Get-BkCardSection -Card $c }, $Card) | Where-Object { $_.Label -eq $Label }).Text }; . $section $_ 'Services inside'</ScriptBlock>
+                <ScriptBlock>&amp; (Get-Module -Name BloatKiller | Select-Object -First 1) Get-BkCardSectionText -Card $_ -Label 'Services inside'</ScriptBlock>
               </ListItem>
               <ListItem>
                 <Label>Knowledge base</Label>
-                <ScriptBlock>$section = { param($Card, $Label) $module = Get-Module -Name BloatKiller | Select-Object -First 1; ($module.Invoke({ param($c) Get-BkCardSection -Card $c }, $Card) | Where-Object { $_.Label -eq $Label }).Text }; . $section $_ 'Knowledge base'</ScriptBlock>
+                <ScriptBlock>&amp; (Get-Module -Name BloatKiller | Select-Object -First 1) Get-BkCardSectionText -Card $_ -Label 'Knowledge base'</ScriptBlock>
               </ListItem>
               <ListItem>
                 <Label>Verdict</Label>
-                <ScriptBlock>$section = { param($Card, $Label) $module = Get-Module -Name BloatKiller | Select-Object -First 1; ($module.Invoke({ param($c) Get-BkCardSection -Card $c }, $Card) | Where-Object { $_.Label -eq $Label }).Text }; . $section $_ 'Verdict'</ScriptBlock>
+                <ScriptBlock>&amp; (Get-Module -Name BloatKiller | Select-Object -First 1) Get-BkCardSectionText -Card $_ -Label 'Verdict'</ScriptBlock>
               </ListItem>
               <ListItem>
                 <Label>Notes</Label>
-                <ScriptBlock>$section = { param($Card, $Label) $module = Get-Module -Name BloatKiller | Select-Object -First 1; ($module.Invoke({ param($c) Get-BkCardSection -Card $c }, $Card) | Where-Object { $_.Label -eq $Label }).Text }; . $section $_ 'Notes'</ScriptBlock>
+                <ScriptBlock>&amp; (Get-Module -Name BloatKiller | Select-Object -First 1) Get-BkCardSectionText -Card $_ -Label 'Notes'</ScriptBlock>
               </ListItem>
             </ListItems>
           </ListEntry>

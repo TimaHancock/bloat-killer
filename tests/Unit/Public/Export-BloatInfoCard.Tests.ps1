@@ -63,6 +63,19 @@ Describe 'Export-BloatInfoCard' {
         }
     }
 
+    It 'takes a list of cards as -Card, one block each' {
+        $text = Export-BloatInfoCard -Card @((New-UserCard), (New-UserCard))
+        ([regex]::Matches($text, '(?m)^Name: fakeupdater\.exe\r?$')).Count | Should -Be 2
+        ([regex]::Matches($text, '(?m)^-{60}\r?$')).Count | Should -Be 1
+    }
+
+    It 'warns and writes nothing when no cards come in' {
+        $result = @() | Export-BloatInfoCard -Path 'TestDrive:\cards.txt' -WarningVariable warned -WarningAction SilentlyContinue
+        $result | Should -BeNullOrEmpty
+        $warned | Should -HaveCount 1
+        Should -Invoke Set-BkFileText -ModuleName BloatKiller -Times 0 -Exactly
+    }
+
     It 'writes nothing with -WhatIf' {
         New-UserCard | Export-BloatInfoCard -Path 'TestDrive:\cards.txt' -WhatIf
         Should -Invoke Set-BkFileText -ModuleName BloatKiller -Times 0 -Exactly

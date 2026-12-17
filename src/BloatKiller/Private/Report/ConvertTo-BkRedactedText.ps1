@@ -6,19 +6,28 @@ function ConvertTo-BkRedactedText {
     .DESCRIPTION
         Works on the rendered text, so whatever field a name appears in (a
         path, a command line, an owner) it is caught:
-          - Account IDs (S-1-5-21-...)            -> <SID>
+          - Account IDs (S-1-5-21-..., and S-1-12-1-... for Entra ID
+            accounts)                             -> <SID>
           - Any profile folder C:\Users\<name>\   -> C:\Users\<user>\
-            (Public and Default stay)
+            (Public and Default stay; / works too; an unquoted name
+            ends at the next \, /, quote, ;, line end or ' -')
           - Private network addresses (10.x, 172.16-31.x, 192.168.x,
             169.254.x, fe80:..., fc00::/7)       -> <private-ip>
+            A version number that looks like one (10.2.0.15) is replaced
+            too: the safe side. Longer dotted numbers (10.2.0.15.3) are not.
           - Your user name, this computer's name, your domain (from the
             environment), and the other accounts and domains on the card
-            (process owners, a service's account, a task's run-as user)
+            (process owners, the account of every service and the run-as
+            user of every task on the card)
                                                   -> <user>, <computer>, <domain>
         Built-in accounts (SYSTEM, LOCAL SERVICE, NETWORK SERVICE,
         LocalSystem) and accounts under NT AUTHORITY, NT SERVICE or BUILTIN
         stay: they name Windows or a service, not a person. A local account
-        (.\name) is redacted. Names are matched whole and ignoring case, longest first.
+        (.\name) is redacted. Names are matched whole and ignoring case, longest
+        first, and never inside a placeholder (a user named User).
+
+        Strict mode is off inside this function, as in Get-BkCardSection: a
+        card read back from a file may lack fields.
         Public remote addresses, hashes and publishers stay.
 
     .PARAMETER Text
@@ -53,6 +62,8 @@ function ConvertTo-BkRedactedText {
         }
     )
 
+    Set-StrictMode -Off
+
     $builtIn = @('SYSTEM', 'LOCAL SERVICE', 'NETWORK SERVICE', 'LocalSystem', 'LocalService', 'NetworkService',
         'NT AUTHORITY', 'NT SERVICE', 'BUILTIN', 'Window Manager', 'Font Driver Host', 'IIS APPPOOL', '.')
     # Accounts under these name a service or a Windows component, not a person (NT SERVICE\FakeSvc).
@@ -73,8 +84,10 @@ function ConvertTo-BkRedactedText {
     & $add $Environment.Domain '<domain>'
     $accounts = @(
         @($Card.Processes) | Where-Object { $null -ne $_ } | ForEach-Object { $_.Owner }
-        if ($Card.Item.PSObject.Properties['Account']) { $Card.Item.Account }
-        if ($Card.Item.PSObject.Properties['RunAs']) { $Card.Item.RunAs }
+        $Card.Item.Account
+        $Card.Item.RunAs
+        @($Card.StartMethods.Services) | Where-Object { $null -ne $_ } | ForEach-Object { $_.Account }
+        @($Card.StartMethods.ScheduledTasks) | Where-Object { $null -ne $_ } | ForEach-Object { $_.RunAs }
     )
     foreach ($account in $accounts | Where-Object { $_ }) {
         $domain, $user = if ($account -match '^(.+)\\(.+)$') { $Matches[1], $Matches[2] } else { $null, $account }
@@ -88,14 +101,14 @@ function ConvertTo-BkRedactedText {
     }
 
     $result = $Text
-    $result = [regex]::Replace($result, 'S-1-5-21(-\d+)+', '<SID>')
-    $result = [regex]::Replace($result, '(?i)([A-Z]:\\Users\\)(?!(Public|Default)(\\|$))[^\\/"\r\n]+', '$1<user>')
-    $privateIp = '\b(10\.\d{1,3}|172\.(1[6-9]|2\d|3[01])|192\.168|169\.254)\.\d{1,3}\.\d{1,3}\b' +
+    $result = [regex]::Replace($result, 'S-1-(5-21|12-1)(-\d+)+', '<SID>')
+    $result = [regex]::Replace($result, '(?i)([A-Z]:[\\/]Users[\\/])(?!(Public|Default)([\\/"\s;]|$))[^\\/"\r\n;]+?(?=[\\/"\r\n;]|\s+-|$)', '$1<user>')
+    $privateIp = '(?<!\d\.)\b(10\.\d{1,3}|172\.(1[6-9]|2\d|3[01])|192\.168|169\.254)\.\d{1,3}\.\d{1,3}\b(?!\.\d)' +
     '|(?i)\b(fe[89ab][0-9a-f]|f[cd][0-9a-f]{2}):[0-9a-f:]*[0-9a-f](%\w+)?'
     $result = [regex]::Replace($result, $privateIp, '<private-ip>')
     # Longest first, so CORP.EXAMPLE.COM goes before CORP; whole names only.
     foreach ($name in $names.Keys | Sort-Object -Property Length -Descending) {
-        $result = [regex]::Replace($result, '(?i)(?<![\w.-])' + [regex]::Escape($name) + '(?![\w-])', $names[$name])
+        $result = [regex]::Replace($result, '(?i)(?<![\w.<-])' + [regex]::Escape($name) + '(?![\w-])', $names[$name])
     }
     $result
 }
