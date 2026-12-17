@@ -61,17 +61,13 @@ function Export-BloatInfoCard {
 
     process {
         foreach ($one in $Card) {
-            $lines = foreach ($section in Get-BkCardSection -Card $one) {
+            $lines = foreach ($section in Get-BkReportSection -Card $one -Redact:$Redact) {
                 if ($section.Text) {
                     # Lines after the first are indented under their label.
                     '{0}: {1}' -f $section.Label, ($section.Text -replace "`r?`n", "$newLine    ")
                 }
             }
-            $text = $lines -join $newLine
-            if ($Redact) {
-                $text = ConvertTo-BkRedactedText -Text $text -Card $one
-            }
-            $blocks.Add($text)
+            $blocks.Add($lines -join $newLine)
         }
     }
 
@@ -80,14 +76,7 @@ function Export-BloatInfoCard {
             Write-Warning -Message 'No cards came in, so there is nothing to export.'
             return
         }
-        $note = if ($Redact) {
-            'BloatKiller context card, redacted: user, computer and domain names, other accounts, profile folders, ' +
-            'account IDs and private network addresses are replaced by <user>, <computer>, <domain>, <SID> and <private-ip>. ' +
-            'Public addresses, hashes and publishers are kept. Read it before sharing.'
-        } else {
-            'BloatKiller context card, NOT redacted: it names your user, computer and folders. Use -Redact before sharing.'
-        }
-        $all = $note + $newLine + $newLine + ($blocks -join ($newLine + ('-' * 60) + $newLine)) + $newLine
+        $all = (Get-BkReportNote -Redact:$Redact) + $newLine + $newLine + ($blocks -join ($newLine + ('-' * 60) + $newLine)) + $newLine
         if (-not $Path) {
             return $all
         }
