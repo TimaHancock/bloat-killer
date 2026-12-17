@@ -50,9 +50,11 @@ Describe 'Export-BloatInfoCard' {
         $text = @(New-UserCard; New-UserCard) | Export-BloatInfoCard -Redact
         $text | Should -BeLike 'BloatKiller context card, redacted*'
         ([regex]::Matches($text, '(?m)^-{60}\r?$')).Count | Should -Be 1
+        # Each card's own owner line goes to the redactor, with its card; labels never do.
         Should -Invoke ConvertTo-BkRedactedText -ModuleName BloatKiller -Times 2 -Exactly -ParameterFilter {
-            $Text -like 'Kind: Process*' -and $Text -match 'FAKECORP\\ann' -and $Card.Name -eq 'fakeupdater.exe'
+            $Text -like 'PID 1001*FAKECORP\ann*' -and $Card.Name -eq 'fakeupdater.exe'
         }
+        Should -Invoke ConvertTo-BkRedactedText -ModuleName BloatKiller -Times 0 -Exactly -ParameterFilter { $Text -match '^(Running|Kind):' }
         $text | Should -Match '<domain>\\<user>'    # what the redactor gave is what is exported
     }
 

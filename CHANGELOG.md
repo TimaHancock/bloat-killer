@@ -3,6 +3,14 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.15.0] - Unreleased
+
+### Added
+- `Show-BloatInfo`: the cards piped in from `Get-BloatInfo` as one local HTML page, opened in your default browser and written to your temp folder (or `-Path`); returns the page's path. Same sections as the console; `-Redact` as in the export. The page is static: every value is encoded and its policy forbids scripts and outside resources. `-WhatIf` writes and opens nothing (PR 018).
+
+### Changed
+- `Export-BloatInfoCard` redacts each section's text rather than the whole card, so labels are never touched; the export and the page share `Get-BkReportSection` and the note `Get-BkReportNote` (PR 018).
+
 ## [0.14.0] - Unreleased
 
 ### Added
