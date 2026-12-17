@@ -15,9 +15,10 @@
 | 014 | Network: listening ports and remote connections per process. The rest of Behaviour (CPU now and average, memory, handles, threads, uptime) already comes from the process collector | Behaviour |
 | 015 | How it starts: every way the same program starts that the collectors know (services, startup entries, scheduled tasks), and for a scheduled task its last run, last result and next run (deferred from PR 005) | How it starts |
 | 016 | `Get-BloatInfo`: the card in the console, joining all of the above. Refuses 32-bit PowerShell on 64-bit Windows like `Invoke-BloatScan` (registry views would be redirected; PR 012 review) | all |
-| 017 | `Show-BloatInfo` (HTML) and `Export-BloatInfoCard -Redact` | presentation |
+| 017 | `Export-BloatInfoCard -Redact`: the card as text you can paste or save, with your user name, computer name, domain, profile folders, SIDs and private addresses taken out. One section renderer for the console and every export | presentation |
+| 018 | `Show-BloatInfo`: the card as a local HTML page | presentation |
 
-The original PR 015 was split into 015 and 016 at its plan review: as one PR it was about 15 files and 6 new functions, past the size the plan review allows (8 files).
+The original PR 016 (HTML and redaction) was split into 017 and 018 the same way (about 17 files). The original PR 015 was split into 015 and 016 at its plan review: as one PR it was about 15 files and 6 new functions, past the size the plan review allows (8 files).
 
 **Phase 2 is done when** (PLAN §7): a made-up item renders a complete card, and redaction removes the username, computer name and domain (not just profile paths).
 
