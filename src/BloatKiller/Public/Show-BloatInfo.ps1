@@ -15,8 +15,10 @@ function Show-BloatInfo {
         other accounts, profile folders, SIDs and private addresses, as in
         Export-BloatInfoCard -Redact.
 
-        If the page can't be opened (no program for .html), the error names
-        the file, which is already written. With no cards it warns and
+        If the page can't be written (folder missing, file locked), it says
+        so, opens nothing and returns nothing. If it can't be opened (no
+        program for .html), the error names the file, which is written, and
+        the path is still returned. With no cards it warns and
         writes nothing. -WhatIf writes and opens nothing.
 
     .PARAMETER Card
@@ -26,7 +28,8 @@ function Show-BloatInfo {
         Take out the details that identify you and this computer.
 
     .PARAMETER Path
-        Where to write the page. Default: your temp folder.
+        Where to write the page, ending in .html or .htm (so it opens in the
+        browser). Default: your temp folder.
 
     .OUTPUTS
         System.String: the page's full path.
@@ -45,6 +48,7 @@ function Show-BloatInfo {
 
         [switch] $Redact,
 
+        [ValidatePattern('\.html?$')]
         [string] $Path
     )
 
@@ -71,12 +75,18 @@ function Show-BloatInfo {
         if (-not $PSCmdlet.ShouldProcess($full, 'Write and open the card page')) {
             return
         }
-        Set-BkFileText -Path $full -Text (ConvertTo-BkCardHtml -Card $cards.ToArray() -Redact:$Redact) -WhatIf:$false -Confirm:$false
+        try {
+            Set-BkFileText -Path $full -Text (ConvertTo-BkCardHtml -Card $cards.ToArray() -Redact:$Redact) -WhatIf:$false -Confirm:$false -ErrorAction Stop
+        } catch {
+            # Opening now would show whatever was there before, perhaps an older, unredacted page.
+            Write-Error -Message "Could not write the page to $full, so nothing is opened: $($_.Exception.Message)"
+            return
+        }
+        $full    # before opening, so the path is out even if opening fails under -ErrorAction Stop
         try {
             Open-BkDocument -Path $full
         } catch {
             Write-Error -Message "The page is written to $full but could not be opened: $($_.Exception.Message)"
         }
-        $full
     }
 }

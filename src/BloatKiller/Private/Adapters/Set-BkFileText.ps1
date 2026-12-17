@@ -5,7 +5,8 @@ function Set-BkFileText {
 
     .DESCRIPTION
         Adapter around [IO.File]::WriteAllText: the one place the module
-        writes a file (Export-BloatInfoCard -Path), so tests can fake it.
+        writes a file (Export-BloatInfoCard -Path, Show-BloatInfo's page), so
+        tests can fake it.
         The path is resolved against the current PowerShell location, as
         Set-Content would. Errors (folder missing, access denied) are thrown.
 

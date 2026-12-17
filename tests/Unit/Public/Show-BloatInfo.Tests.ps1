@@ -22,17 +22,37 @@ Describe 'Show-BloatInfo' {
     }
 
     It 'writes one page for all cards to the temp folder, opens it and returns its path' {
-        $path = @((New-BkFakeCard), (New-BkFakeCard)) | Show-BloatInfo
-        $path | Should -BeLike (Join-Path -Path ([System.IO.Path]::GetTempPath()) -ChildPath 'BloatKiller-cards-*.html')
-        $path | Should -Match '-\d{8}-\d{6}-\d{3}\.html$'
-        Should -Invoke Set-BkFileText -ModuleName BloatKiller -Times 1 -Exactly -ParameterFilter { $Path -eq $path -and $Text -eq '<page cards=2 redact=False>' }
-        Should -Invoke Open-BkDocument -ModuleName BloatKiller -Times 1 -Exactly -ParameterFilter { $Path -eq $path }
+        $returned = @((New-BkFakeCard), (New-BkFakeCard)) | Show-BloatInfo
+        $returned | Should -BeLike (Join-Path -Path ([System.IO.Path]::GetTempPath()) -ChildPath 'BloatKiller-cards-*.html')
+        $returned | Should -Match '-\d{8}-\d{6}-\d{3}\.html$'
+        Should -Invoke Set-BkFileText -ModuleName BloatKiller -Times 1 -Exactly -ParameterFilter { $Path -eq $returned -and $Text -eq '<page cards=2 redact=False>' }
+        Should -Invoke Open-BkDocument -ModuleName BloatKiller -Times 1 -Exactly -ParameterFilter { $Path -eq $returned }
     }
 
     It 'writes to -Path, given as a full path, and passes -Redact on' {
-        $path = New-BkFakeCard | Show-BloatInfo -Redact -Path 'TestDrive:\cards.html'
-        $path | Should -BeExactly (Join-Path -Path $TestDrive -ChildPath 'cards.html')
-        Should -Invoke Set-BkFileText -ModuleName BloatKiller -Times 1 -Exactly -ParameterFilter { $Path -eq $path -and $Text -eq '<page cards=1 redact=True>' }
+        $returned = New-BkFakeCard | Show-BloatInfo -Redact -Path 'TestDrive:\cards.html'
+        $returned | Should -BeExactly (Join-Path -Path $TestDrive -ChildPath 'cards.html')
+        Should -Invoke Set-BkFileText -ModuleName BloatKiller -Times 1 -Exactly -ParameterFilter { $Path -eq $returned -and $Text -eq '<page cards=1 redact=True>' }
+    }
+
+    It 'opens nothing and returns nothing when the page can''t be written' {
+        Mock -CommandName Set-BkFileText -ModuleName BloatKiller -MockWith { throw 'Fake: file is locked' }
+        $returned = New-BkFakeCard | Show-BloatInfo -Path 'TestDrive:\cards.html' -ErrorVariable failed -ErrorAction SilentlyContinue
+        $returned | Should -BeNullOrEmpty
+        @($failed | Where-Object { "$_" -like 'Could not write the page to*cards.html, so nothing is opened: Fake: file is locked' }) | Should -HaveCount 1
+        Should -Invoke Open-BkDocument -ModuleName BloatKiller -Times 0 -Exactly
+    }
+
+    It 'returns the path even when opening fails under -ErrorAction Stop' {
+        Mock -CommandName Open-BkDocument -ModuleName BloatKiller -MockWith { throw 'Fake: no program for .html' }
+        $out = [System.Collections.Generic.List[object]]::new()
+        { New-BkFakeCard | Show-BloatInfo -Path 'TestDrive:\cards.html' -ErrorAction Stop | ForEach-Object { $out.Add($_) } } | Should -Throw '*could not be opened*'
+        $out | Should -Be @((Join-Path -Path $TestDrive -ChildPath 'cards.html'))
+    }
+
+    It 'refuses a -Path that a browser would not open' {
+        { New-BkFakeCard | Show-BloatInfo -Path 'TestDrive:\cards.txt' } | Should -Throw -ErrorId 'ParameterArgumentValidationError,Show-BloatInfo'
+        New-BkFakeCard | Show-BloatInfo -Path 'TestDrive:\cards.HTM' | Should -Not -BeNullOrEmpty
     }
 
     It 'writes and opens nothing with -WhatIf' {
