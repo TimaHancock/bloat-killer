@@ -1,6 +1,6 @@
 # Epic 02: enrichment and the context card (Phase 2)
 
-**Status:** 🧪 Ready for your test. Branch `epic/02-enrichment` (merges into `main` only after you approve). Module version 0.15.0
+**Status:** ✅ Tested by you 2026-12-17 and approved; merged into `main`. Module version 0.15.0
 **Goal:** for any item the scan finds, answer "what is it, where did it come from, what is it doing?" (PLAN.md §4.1), and show it as a context card: in the console (`Get-BloatInfo`), as a local HTML page (`Show-BloatInfo`), and as redacted text you can choose to paste to the AI (`Export-BloatInfoCard -Redact`).
 
 > **Read-only.** Nothing in this epic changes your computer. The AI runs only mocked tests on made-up data.
@@ -177,3 +177,17 @@ Every PR had: a written plan with a self-review (§11); tests on PowerShell 7 an
 4. Step 6: the account, or "owner unknown". Step 7: no output, or the error ID.
 5. `-Id` / `-Service` (§3): OK to drop them and update PLAN.md §2 to "by name or from the pipeline" (recommended), or should `Get-BloatInfo` get them (a fix PR)?
 6. Whether `epic/02-enrichment` can merge into `main`.
+
+---
+
+## 7. Your test results (2026-12-17) and what follows
+
+| Step | Result |
+|---|---|
+| 1. Task timing | The Windows query took 3.8 s; reading 334 tasks took **27.9 s** (scan total 31.7 s; processes 3.0 s, services 5.5 s, startup 8.5 s). **Reading is the slow part**, so Phase 3 can speed it up: the first thing to try is the Task Scheduler's own interface (`Schedule.Service`), considered and left out in PR 010 |
+| 2. Cards by name | OK. One card (`OneDrive`) took 6.1 s |
+| 3. Pipeline, 4. Redacted text, 5. Page | OK |
+| 6. Not administrator | Spooler: `owner unknown: ... GetOwner returned 2` (Windows refused the owner of a SYSTEM process to a normal user). The note is shown, no failure: as designed |
+| 7. Error ID | No output, no error |
+
+**Carried into Epic 03 (not blocking):** the scheduled-task reading time (27.9 s of 31.7 s); a card taking about 6 s (most likely the file signature and hash reads and the registry-wide Origin scan; to be measured with `-Verbose` first); **still open: PLAN.md §2 lists `Get-BloatInfo -Id/-Service`, which PR 016 did not build** (recommended: change PLAN §2 to "by name or from the pipeline"; needs your OK, as it changes PLAN's interface).
