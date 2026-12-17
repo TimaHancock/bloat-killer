@@ -14,11 +14,8 @@ BeforeAll {
     function New-Info($LastRun, [uint32] $Result, $NextRun, [int] $Missed = 0) {
         [pscustomobject]@{ LastRunTime = $LastRun; LastTaskResult = $Result; NextRunTime = $NextRun; NumberOfMissedRuns = $Missed }
     }
-    # With -ErrorAction Stop an error ends the call, so the fakes throw it.
-    function New-ErrorRecord([string] $Category, [string] $ErrorId) {
-        [System.Management.Automation.ErrorRecord]::new(
-            [System.Exception]::new('Fake task error'), $ErrorId, [System.Management.Automation.ErrorCategory]$Category, $null)
-    }
+    . (Join-Path -Path $PSScriptRoot -ChildPath '..\..\..\Shared\New-BkFakeErrorRecord.ps1')
+
 }
 
 AfterAll {
@@ -44,9 +41,11 @@ Describe 'Get-BkScheduledTaskRunInfo' {
     It 'gives no dates for a task that never ran and has no next run (<Kind>)' -ForEach @(
         @{ Kind = 'the 1999 date'; LastRun = [datetime]'1999-11-30'; NextRun = $null }
         @{ Kind = 'no date at all'; LastRun = $null; NextRun = $null }
+        @{ Kind = 'empty dates read as 1899'; LastRun = [datetime]'1899-12-30'; NextRun = [datetime]'1899-12-30' }
     ) {
         $script:FakeLastRun = $LastRun
-        Mock -CommandName Get-ScheduledTaskInfo -ModuleName BloatKiller -MockWith { New-Info $script:FakeLastRun 0x41303 $null }
+        $script:FakeNextRun = $NextRun
+        Mock -CommandName Get-ScheduledTaskInfo -ModuleName BloatKiller -MockWith { New-Info $script:FakeLastRun 0x41303 $script:FakeNextRun }
         $result = Invoke-RunInfo
         $result.LastRunTime | Should -BeNullOrEmpty
         $result.NextRunTime | Should -BeNullOrEmpty
@@ -73,18 +72,24 @@ Describe 'Get-BkScheduledTaskRunInfo' {
         Should -Invoke Get-ScheduledTaskInfo -ModuleName BloatKiller -Times 1 -Exactly
     }
 
-    It 'gives $null when the task is gone' {
-        Mock -CommandName Get-ScheduledTaskInfo -ModuleName BloatKiller -MockWith {
-            throw (New-ErrorRecord 'ObjectNotFound' 'CmdletizationQuery_NotFound_TaskName,Get-ScheduledTaskInfo')
-        }
+    # Get-ScheduledTaskInfo calls a method; Windows' error code becomes the error ID.
+    It 'gives $null when the <Kind> is gone' -ForEach @(
+        @{ Kind = 'task'; ErrorId = 'HRESULT 0x80070002,Get-ScheduledTaskInfo' }
+        @{ Kind = 'folder'; ErrorId = 'HRESULT 0x80070003,Get-ScheduledTaskInfo' }
+    ) {
+        $script:FakeError = New-BkFakeErrorRecord 'ObjectNotFound' $ErrorId
+        Mock -CommandName Get-ScheduledTaskInfo -ModuleName BloatKiller -MockWith { throw $script:FakeError }
         Invoke-RunInfo | Should -BeNullOrEmpty
         Should -Invoke Get-ScheduledTaskInfo -ModuleName BloatKiller -Times 1 -Exactly
     }
 
-    It 'passes on any other error' {
-        Mock -CommandName Get-ScheduledTaskInfo -ModuleName BloatKiller -MockWith {
-            throw (New-ErrorRecord 'PermissionDenied' 'HRESULT 0x80070005,Get-ScheduledTaskInfo')
-        }
+    It 'passes on <Kind>' -ForEach @(
+        @{ Kind = 'access denied'; Category = 'PermissionDenied'; ErrorId = 'HRESULT 0x80070005,Get-ScheduledTaskInfo' }
+        @{ Kind = 'a missing command'; Category = 'ObjectNotFound'; ErrorId = 'CommandNotFoundException' }
+        @{ Kind = 'a code that only starts the same'; Category = 'NotSpecified'; ErrorId = 'HRESULT 0x800700021,Get-ScheduledTaskInfo' }
+    ) {
+        $script:FakeError = New-BkFakeErrorRecord $Category $ErrorId -Message 'Fake task error'
+        Mock -CommandName Get-ScheduledTaskInfo -ModuleName BloatKiller -MockWith { throw $script:FakeError }
         { Invoke-RunInfo } | Should -Throw -ExpectedMessage '*Fake task error*'
         Should -Invoke Get-ScheduledTaskInfo -ModuleName BloatKiller -Times 1 -Exactly
     }

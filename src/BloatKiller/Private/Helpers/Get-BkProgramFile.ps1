@@ -15,7 +15,11 @@ function Get-BkProgramFile {
 
         Each path is cleaned up and, for a bare name, searched for with
         Resolve-BkExecutablePath. Paths that can't be placed are left out; a
-        path given twice (in any case) is returned once.
+        path given twice (in any case) is returned once. A path that still
+        holds a %VARIABLE% is left out too: collectors expand variables, except
+        that the task collector keeps per-user ones (%LOCALAPPDATA%...) as
+        written for a task that runs as someone else; expanding them here
+        would point into your profile.
 
     .PARAMETER Item
         A BloatKiller.Process, BloatKiller.Service, BloatKiller.StartupItem or
@@ -50,6 +54,9 @@ function Get-BkProgramFile {
 
     $seen = @{}    # PowerShell hashtables ignore case, as Windows paths do
     foreach ($path in @($paths)) {
+        if ([string]$path -match '%[^%\\]+%') {
+            continue
+        }
         $full = Resolve-BkExecutablePath -Path $path
         if ($null -ne $full -and -not $seen.ContainsKey($full)) {
             $seen[$full] = $true

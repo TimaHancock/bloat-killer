@@ -7,10 +7,7 @@ BeforeAll {
     $script:ManifestPath = Join-Path -Path $PSScriptRoot -ChildPath '..\..\..\..\src\BloatKiller\BloatKiller.psd1'
     Import-Module -Name $ManifestPath -Force -ErrorAction Stop
 
-    function New-Item2([string] $TypeName, [hashtable] $Fields) {
-        $Fields['PSTypeName'] = $TypeName
-        [pscustomobject]$Fields
-    }
+    . (Join-Path -Path $PSScriptRoot -ChildPath '..\..\..\Shared\New-BkFakeScanItem.ps1')
 
     function Invoke-ProgramFile($Item) {
         InModuleScope BloatKiller -Parameters @{ Item = $Item } { param($Item) @(Get-BkProgramFile -Item $Item) }
@@ -22,29 +19,36 @@ AfterAll {
 }
 
 Describe 'Get-BkProgramFile' {
+    BeforeAll {
+        # No test here may read disk or registry: every path is full, and a bare
+        # name is faked where used. These make any slip fail loudly.
+        Mock -CommandName Get-BkFileItem -ModuleName BloatKiller -MockWith { throw 'Test touched the disk' }
+        Mock -CommandName Read-BkRegistryKey -ModuleName BloatKiller -MockWith { throw 'Test read the registry' }
+    }
+
     Context 'each kind of item' {
         It 'a process gives its path' {
-            Invoke-ProgramFile (New-Item2 'BloatKiller.Process' @{ Path = 'C:\Program Files\FakeVendor\fakeapp.exe' }) |
+            Invoke-ProgramFile (New-BkFakeScanItem 'BloatKiller.Process' @{ Path = 'C:\Program Files\FakeVendor\fakeapp.exe' }) |
                 Should -Be @('C:\Program Files\FakeVendor\fakeapp.exe')
         }
 
         It 'a service in a shared svchost gives its DLL, not svchost' {
-            Invoke-ProgramFile (New-Item2 'BloatKiller.Service' @{ ExecutablePath = 'C:\Windows\System32\svchost.exe'; ServiceDll = 'C:\Windows\System32\fakesvc.dll' }) |
+            Invoke-ProgramFile (New-BkFakeScanItem 'BloatKiller.Service' @{ ExecutablePath = 'C:\Windows\System32\svchost.exe'; ServiceDll = 'C:\Windows\System32\fakesvc.dll' }) |
                 Should -Be @('C:\Windows\System32\fakesvc.dll')
         }
 
         It 'a service of its own gives its program' {
-            Invoke-ProgramFile (New-Item2 'BloatKiller.Service' @{ ExecutablePath = 'C:\Program Files\FakeVendor\fakesvc.exe'; ServiceDll = $null }) |
+            Invoke-ProgramFile (New-BkFakeScanItem 'BloatKiller.Service' @{ ExecutablePath = 'C:\Program Files\FakeVendor\fakesvc.exe'; ServiceDll = $null }) |
                 Should -Be @('C:\Program Files\FakeVendor\fakesvc.exe')
         }
 
         It 'a startup entry gives its program' {
-            Invoke-ProgramFile (New-Item2 'BloatKiller.StartupItem' @{ ExecutablePath = 'C:\Program Files\FakeVendor\tray.exe' }) |
+            Invoke-ProgramFile (New-BkFakeScanItem 'BloatKiller.StartupItem' @{ ExecutablePath = 'C:\Program Files\FakeVendor\tray.exe' }) |
                 Should -Be @('C:\Program Files\FakeVendor\tray.exe')
         }
 
         It 'a task gives every action, a COM handler''s DLL included, each once' {
-            $task = New-Item2 'BloatKiller.ScheduledTask' @{ Actions = @(
+            $task = New-BkFakeScanItem 'BloatKiller.ScheduledTask' @{ Actions = @(
                     [pscustomobject]@{ Type = 'Exec'; ExecutablePath = 'C:\Program Files\FakeVendor\update.exe' }
                     [pscustomobject]@{ Type = 'ComHandler'; ExecutablePath = 'C:\Program Files\FakeVendor\handler.dll' }
                     [pscustomobject]@{ Type = 'Exec'; ExecutablePath = 'c:\program files\fakevendor\UPDATE.exe' }
@@ -54,7 +58,7 @@ Describe 'Get-BkProgramFile' {
         }
 
         It 'a task with no actions gives nothing' {
-            (Invoke-ProgramFile (New-Item2 'BloatKiller.ScheduledTask' @{ Actions = @() })).Count | Should -Be 0
+            (Invoke-ProgramFile (New-BkFakeScanItem 'BloatKiller.ScheduledTask' @{ Actions = @() })).Count | Should -Be 0
         }
 
         It 'anything else is an error' {
@@ -63,16 +67,16 @@ Describe 'Get-BkProgramFile' {
     }
 
     Context 'clean-up and search' {
-        It 'reads / as \ and expands variables' {
-            Invoke-ProgramFile (New-Item2 'BloatKiller.StartupItem' @{ ExecutablePath = '%ProgramFiles%/FakeVendor/tray.exe' }) |
-                Should -Be @((Join-Path -Path $env:ProgramFiles -ChildPath 'FakeVendor\tray.exe'))
+        It 'reads / as \' {
+            Invoke-ProgramFile (New-BkFakeScanItem 'BloatKiller.StartupItem' @{ ExecutablePath = 'C:/Program Files/FakeVendor/tray.exe' }) |
+                Should -Be @('C:\Program Files\FakeVendor\tray.exe')
         }
 
         It 'searches for a bare name and leaves out one found nowhere' {
             Mock -CommandName Resolve-BkExecutablePath -ModuleName BloatKiller -MockWith {
                 if ($Path -eq 'fakeapp.exe') { 'C:\Fake\Bin\fakeapp.exe' } else { $null }
             }
-            $task = New-Item2 'BloatKiller.ScheduledTask' @{ Actions = @(
+            $task = New-BkFakeScanItem 'BloatKiller.ScheduledTask' @{ Actions = @(
                     [pscustomobject]@{ Type = 'Exec'; ExecutablePath = 'fakeapp.exe' }
                     [pscustomobject]@{ Type = 'Exec'; ExecutablePath = 'missing.exe' }
                 ) }
@@ -80,8 +84,16 @@ Describe 'Get-BkProgramFile' {
             Should -Invoke Resolve-BkExecutablePath -ModuleName BloatKiller -Times 2 -Exactly
         }
 
+        It 'leaves out a path that still holds a per-user variable (a task run as someone else)' {
+            $task = New-BkFakeScanItem 'BloatKiller.ScheduledTask' @{ Actions = @(
+                    [pscustomobject]@{ Type = 'Exec'; ExecutablePath = '%LOCALAPPDATA%\FakeVendor\updater.exe' }
+                    [pscustomobject]@{ Type = 'Exec'; ExecutablePath = 'C:\Program Files\FakeVendor\update.exe' }
+                ) }
+            Invoke-ProgramFile $task | Should -Be @('C:\Program Files\FakeVendor\update.exe')
+        }
+
         It 'gives nothing for a process with no path (access denied)' {
-            (Invoke-ProgramFile (New-Item2 'BloatKiller.Process' @{ Path = $null })).Count | Should -Be 0
+            (Invoke-ProgramFile (New-BkFakeScanItem 'BloatKiller.Process' @{ Path = $null })).Count | Should -Be 0
         }
     }
 }

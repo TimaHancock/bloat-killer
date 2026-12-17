@@ -78,7 +78,7 @@ Windows starts a bare `name.exe` from: the program's own folder and the current 
 | `CHANGELOG.md`, `BloatKiller.psd1` | 0.8.0 |
 
 ## 5. Out of scope
-- Using it anywhere visible: `Get-BloatInfo` (PR 015) shows it. Until then nothing calls it, so the scan is unchanged.
+- Using it anywhere visible: `Get-BloatInfo` (PR 016, after the epic split) shows it. Until then nothing calls it, so the scan is unchanged.
 - Replacing the collectors' bare `ExecutablePath`: the collectors report what is stored; the card resolves.
 - Checking many files at once (Phase 3 verdicts for every item): a per-path cache then.
 

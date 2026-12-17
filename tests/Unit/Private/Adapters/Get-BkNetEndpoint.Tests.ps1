@@ -12,12 +12,10 @@ BeforeAll {
         InModuleScope BloatKiller { @(Get-BkNetEndpoint -ProcessId 4242) }
     }
 
-    # Errors the fakes throw (with -ErrorAction Stop an error ends the call).
+    . (Join-Path -Path $PSScriptRoot -ChildPath '..\..\..\Shared\New-BkFakeErrorRecord.ps1')
     # Windows reports "no rows for this process" with its own error ID.
     function New-ErrorRecord([string] $Category, [string] $ErrorId) {
-        [System.Management.Automation.ErrorRecord]::new(
-            [System.Exception]::new('Fake: no matching objects found'), $ErrorId,
-            [System.Management.Automation.ErrorCategory]$Category, $null)
+        New-BkFakeErrorRecord $Category $ErrorId -Message 'Fake: no matching objects found'
     }
     function New-NotFound {
         New-ErrorRecord 'ObjectNotFound' 'CmdletizationQuery_NotFound_OwningProcess,Get-NetTCPConnection'

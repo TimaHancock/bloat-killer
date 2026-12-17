@@ -10,14 +10,14 @@ function Get-BkScheduledTaskRunInfo {
         Contract:
           - BloatKiller.TaskRunInfo { LastRunTime; LastResult; LastResultHex;
             LastResultMeaning; NextRunTime; MissedRuns }.
-          - Never run: LastRunTime $null (Windows reports a date in 1999, or
-            none). No next run (no time trigger, or disabled): NextRunTime $null
-            (Windows gives none).
+          - Never run: LastRunTime $null. No next run (no time trigger, or
+            disabled): NextRunTime $null. Windows reports these as no date or
+            as an old one (1999 and earlier).
           - LastResult is the number Windows keeps (unsigned, so as a 64-bit
             number); LastResultHex the same as 0x00041303; LastResultMeaning
             plain words for the common codes, else $null.
-          - Task gone (the cmdlet's own "not found" error, Test-BkNotFoundError)
-            -> $null. Any other error -> thrown.
+          - Task or its folder gone (error HRESULT 0x80070002 or 0x80070003)
+            -> $null. Any other error, such as access denied -> thrown.
 
     .PARAMETER TaskPath
         The task's folder, as the scan reports it (Path, for example \FakeVendor\).
@@ -51,13 +51,17 @@ function Get-BkScheduledTaskRunInfo {
         0x00041306L = 'Stopped by a user or by Windows'
         0x8004131FL = 'Not started: an earlier run was still going'
     }
-    # A last run before this means "never" (Windows uses 30 Nov 1999).
+    # A date before this means "never" (Windows uses 30 Nov 1999 for the last
+    # run; an empty date reads as 1899 or 0001).
     $never = [datetime]'2000-01-01'
 
     try {
         $info = Get-ScheduledTaskInfo -TaskPath $TaskPath -TaskName $TaskName -ErrorAction Stop
     } catch {
-        if (Test-BkNotFoundError -ErrorRecord $_) {
+        # Get-ScheduledTaskInfo calls a method (GetInfoByName), not a query: a
+        # missing task or folder comes back as Windows' "file not found"
+        # (0x80070002) or "path not found" (0x80070003).
+        if ($_.FullyQualifiedErrorId -match '^HRESULT 0x8007000[23],') {
             return $null
         }
         throw
@@ -70,7 +74,7 @@ function Get-BkScheduledTaskRunInfo {
         LastResult        = $result
         LastResultHex     = '0x{0:X8}' -f $result
         LastResultMeaning = $meanings[$result]
-        NextRunTime       = if ($null -ne $info.NextRunTime) { [datetime]$info.NextRunTime } else { $null }
+        NextRunTime       = if ($null -ne $info.NextRunTime -and $info.NextRunTime -ge $never) { [datetime]$info.NextRunTime } else { $null }
         MissedRuns        = [int]$info.NumberOfMissedRuns
     }
 }

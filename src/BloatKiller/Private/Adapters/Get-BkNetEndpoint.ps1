@@ -14,8 +14,9 @@ function Get-BkNetEndpoint {
             { Protocol ('TCP' or 'UDP'); LocalAddress; LocalPort; RemoteAddress;
               RemotePort; State }. State is the TCP state as text (Listen,
             Established, ...). UDP has no remote side or state: $null.
-          - None found (the cmdlet's own "not found" error, Test-BkNotFoundError;
-            also when the process has exited) -> nothing for that protocol.
+          - None found (the cmdlet's own "not found" error, error ID
+            CmdletizationQuery_NotFound_OwningProcess, also when the process
+            has exited) -> nothing for that protocol.
           - Process ID 0 (System Idle) -> nothing, no query: Windows lists
             closed connections waiting to time out under ID 0; they belong to
             no process.
@@ -47,7 +48,8 @@ function Get-BkNetEndpoint {
         try {
             $rows = @(& $command -OwningProcess $ProcessId -ErrorAction Stop)
         } catch {
-            if (-not (Test-BkNotFoundError -ErrorRecord $_)) {
+            # Match the error ID, not only the category: a missing command is also ObjectNotFound.
+            if ($_.FullyQualifiedErrorId -notlike 'CmdletizationQuery_NotFound*') {
                 throw
             }
             continue
