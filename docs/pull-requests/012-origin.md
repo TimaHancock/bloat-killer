@@ -1,6 +1,6 @@
 # PR 012: which installed program or Store app a file belongs to
 
-**Status:** 🔨 Being implemented
+**Status:** 🔍 Implemented; in PR review (§12)
 **Branch:** `pr/012-origin`, merging into `epic/02-enrichment`
 **Phase:** 2 (Epic 02)
 **Goal:** the **Origin** section of the context card (PLAN §4.1): for a program file, the installed program that owns it, as Settings → Apps lists it (name, publisher, version, install date, folder; MSI or not; for all users or just you), or the Store package it came from. Nothing found is an answer too: a running program with no installed owner is one of PLAN §4.3's warning signs (Phase 3).
@@ -19,9 +19,10 @@ Get-BkInstalledProgram                      (Enrich, new: reads the system)
    → one BloatKiller.InstalledProgram per entry Settings would show
 
 Get-BkOrigin -Path <file> -Program <list>   (Enrich, new: no system access)
-   1. under \WindowsApps\<package>\ or \SystemApps\<package>\  → Store package
+   1. under \WindowsApps\<full name>\, or a family-named folder in SystemApps
+      or the app-alias folder                                   → Store package
    2. the program whose folder holds the file, the deepest match wins:
-        InstallLocation, else the folder of DisplayIcon, else of the uninstaller
+        InstallLocation; only if unusable, the folder of DisplayIcon, then of the uninstaller
    3. nothing → $null
 ```
 
@@ -40,7 +41,8 @@ Two functions, so the matching is a pure function tested with plain lists, and t
 | `InstallDate` | `2026-03-01` | `$null` when not recorded |
 | `InstallLocation` | `C:\Program Files\FakeVendor` | the folder that matched |
 | `Scope`, `IsMsi` | `Machine`, `True` | `$null` for a package |
-| `PackageFullName` | `Contoso.FakeChat_1.2.3.0_x64__8fakepub01` | packages only |
+| `PackageFullName` | `Contoso.FakeChat_1.2.3.0_x64__8fakepub01` | packages under `WindowsApps` |
+| `PackageFamilyName` | `Contoso.FakeShell_8fakepub01` | packages known only by a family-named folder (SystemApps, the app-alias folder) |
 | `MatchedBy` | `InstallLocation`, `DisplayIcon`, `UninstallString`, `PackageFolder` | how sure to be: the first is strongest |
 | `Source` | the Uninstall key | `$null` for a package |
 
@@ -48,11 +50,13 @@ Two functions, so the matching is a pure function tested with plain lists, and t
 | Situation | Handling |
 |---|---|
 | Entry without `DisplayName`, or an update with `ParentKeyName` | skipped: Settings doesn't list it either |
-| A folder too broad to mean anything (`C:\`, the Windows folder, `System32`, `Program Files`, `ProgramData`, your profile, `AppData`) | never matches, so `MsiExec.exe` (in System32) as an uninstaller or `C:\Program Files` as a location can't claim every file |
+| A folder too broad to mean anything (`C:\`, `C:\Users`, the Windows folder, `System32`, the Installer cache, `Program Files` and `Common Files`, `ProgramData`, Public, your profile, `AppData`) | never matches, so `MsiExec.exe` (in System32) as an uninstaller or `C:\Program Files` as a location can't claim every file |
+| A folder in a place where unrelated files gather (Temp, Downloads, Desktop, or inside them) | never matches: an installer once run from Downloads can't vouch for everything there |
+| A bare name (uninstaller `MsiExec.exe`) | no folder, never matches |
 | Two programs match | the deeper folder wins; same depth: `InstallLocation` before icon before uninstaller, then by name |
 | `InstallDate` not `yyyyMMdd` | `$null` |
 | An Uninstall key unreadable | skipped with a verbose message (`Read-BkRegistryKey`) |
-| A Store path with the 2-part folder name (`SystemApps\Name_PublisherId`) | `Name` from it, `Version $null` |
+| A family-named folder (`Name_PublisherId`) | a package only under SystemApps or the app-alias folder: `PackageFamilyName`, `Version $null`. Elsewhere it's an ordinary folder |
 
 ## 4. Files
 | File | Change |
@@ -60,6 +64,7 @@ Two functions, so the matching is a pure function tested with plain lists, and t
 | `src/BloatKiller/Private/Enrich/Get-BkInstalledProgram.ps1` + test | new |
 | `src/BloatKiller/Private/Enrich/Get-BkOrigin.ps1` + test | new |
 | `tests/Fixtures/UninstallRegistry.json` | made-up Uninstall entries |
+| `tests/Unit/Private/Adapters/Initialize-BkNativeMethod.Tests.ps1` | a 120 s limit on its fresh-process job (§12: the suite hung once while testing this PR) |
 | `CHANGELOG.md`, `BloatKiller.psd1` | 0.9.0 |
 
 ## 5. Out of scope
