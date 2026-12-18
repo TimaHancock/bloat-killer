@@ -48,7 +48,7 @@ Describe 'Get-BkLocationIndicator' {
             @{ Path = 'C:\Users\ABCDEF~1\AppData\Roaming\x\y.exe'; Id = 'Location.AppData'; Severity = 'Medium' }
         ) {
             $card = New-TestCard -Path $Path -NoOrigin
-            $r = Invoke-Location $card
+            $r = @(Invoke-Location $card)
             $r.Id | Should -Be @($Id)
             $r[0].Severity | Should -Be $Severity
             $r[0].Category | Should -Be 'Malicious'
@@ -64,14 +64,14 @@ Describe 'Get-BkLocationIndicator' {
         }
 
         It 'gives one indicator for two copies in Temp, with both paths in Detail' {
-            $r = Invoke-Location (New-TestCard -Path 'C:\Windows\Temp\a.exe', 'C:\Users\Someone\AppData\Local\Temp\b.exe' -NoOrigin)
+            $r = @(Invoke-Location (New-TestCard -Path 'C:\Windows\Temp\a.exe', 'C:\Users\Someone\AppData\Local\Temp\b.exe' -NoOrigin))
             $r.Count | Should -Be 1
             $r[0].Detail | Should -BeLike '*a.exe*'
             $r[0].Detail | Should -BeLike '*b.exe*'
         }
 
         It 'checks a host program copied to a writable folder (File is null)' {
-            $r = Invoke-Location (New-TestCard -Path 'C:\Users\Public\cmd.exe' -NoFile)
+            $r = @(Invoke-Location (New-TestCard -Path 'C:\Users\Public\cmd.exe' -NoFile))
             $r.Id | Should -Be @('Location.Public')
         }
     }
@@ -96,7 +96,7 @@ Describe 'Get-BkLocationIndicator' {
             @{ Path = 'C:\Users\Someone\AppData\Roaming\a3f9c2e17b\x.exe'; Name = 'a3f9c2e17b' }
             @{ Path = 'C:\Users\Someone\AppData\Local\Temp\qwrtzpklmn.exe'; Name = 'qwrtzpklmn' }
         ) {
-            $r = Invoke-Location (New-TestCard -Path $Path -NoOrigin)
+            $r = @(Invoke-Location (New-TestCard -Path $Path -NoOrigin))
             $r.Id | Should -Contain 'Location.RandomName'
             $random = $r | Where-Object Id -EQ 'Location.RandomName'
             $random.Severity | Should -Be 'Low'
@@ -111,13 +111,13 @@ Describe 'Get-BkLocationIndicator' {
             @{ Path = 'C:\Windows\Temp\a1b2c3.exe' }
             @{ Path = 'C:\Windows\Temp\12345678.exe' }
         ) {
-            $r = Invoke-Location (New-TestCard -Path $Path -NoOrigin)
+            $r = @(Invoke-Location (New-TestCard -Path $Path -NoOrigin))
             $r.Id | Should -Not -Contain 'Location.RandomName'
         }
     }
 
     It 'returns only BloatKiller.Indicator, prefixed Location., no Id twice, in table order' {
-        $r = Invoke-Location (New-TestCard -Path 'C:\Windows\Temp\a3f9c2e17b.exe', 'C:\$Recycle.Bin\S-1\x.exe' -NoOrigin)
+        $r = @(Invoke-Location (New-TestCard -Path 'C:\Windows\Temp\a3f9c2e17b.exe', 'C:\$Recycle.Bin\S-1\x.exe' -NoOrigin))
         $r | ForEach-Object { $_.PSObject.TypeNames[0] | Should -Be 'BloatKiller.Indicator'; $_.Id | Should -BeLike 'Location.*' }
         $r.Id | Should -Be @('Location.RecycleBin', 'Location.Temp', 'Location.RandomName')
     }

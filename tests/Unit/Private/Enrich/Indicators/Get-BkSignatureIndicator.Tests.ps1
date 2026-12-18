@@ -46,7 +46,7 @@ Describe 'Get-BkSignatureIndicator' {
         @{ Status = 'HashMismatch'; Id = 'Signature.Invalid'; Severity = 'High' }
         @{ Status = 'NotTrusted'; Id = 'Signature.NotTrusted'; Severity = 'Medium' }
     ) {
-        $r = Invoke-Signature (New-TestCard -Status $Status -Type 'None')
+        $r = @(Invoke-Signature (New-TestCard -Status $Status -Type 'None'))
         $r.Count | Should -Be 1
         $r[0].Id | Should -Be $Id
         $r[0].Severity | Should -Be $Severity
@@ -57,7 +57,7 @@ Describe 'Get-BkSignatureIndicator' {
         @{ Status = 'UnknownError' }
         @{ Status = 'FakeFutureStatus' }
     ) {
-        $r = Invoke-Signature (New-TestCard -Status $Status -Type 'None')
+        $r = @(Invoke-Signature (New-TestCard -Status $Status -Type 'None'))
         $r.Count | Should -Be 1
         $r[0].Id | Should -Be 'Signature.Unverified'
         $r[0].Severity | Should -Be 'Low'
@@ -90,7 +90,7 @@ Describe 'Get-BkSignatureIndicator' {
             Invoke-Signature (New-TestCard -FileName 'fakeupdater.exe' -Original $null) | Should -BeNullOrEmpty
         }
         It 'gives Low when the signature is Valid' {
-            $r = Invoke-Signature (New-TestCard -FileName 'fakeupdater.exe' -Original 'fakeupd.exe')
+            $r = @(Invoke-Signature (New-TestCard -FileName 'fakeupdater.exe' -Original 'fakeupd.exe'))
             $r.Count | Should -Be 1
             $r[0].Id | Should -Be 'Signature.NameMismatch'
             $r[0].Severity | Should -Be 'Low'
@@ -98,14 +98,14 @@ Describe 'Get-BkSignatureIndicator' {
             $r[0].Detail | Should -Be "File name 'fakeupdater.exe', original name 'fakeupd.exe'"
         }
         It 'gives Medium when unsigned, after the signature indicator' {
-            $r = Invoke-Signature (New-TestCard -Status 'NotSigned' -Type 'None' -FileName 'fakeupdater.exe' -Original 'fakeupd.exe')
+            $r = @(Invoke-Signature (New-TestCard -Status 'NotSigned' -Type 'None' -FileName 'fakeupdater.exe' -Original 'fakeupd.exe'))
             $r.Id | Should -Be @('Signature.Unsigned', 'Signature.NameMismatch')
             $r[1].Severity | Should -Be 'Medium'
         }
     }
 
     It 'returns only BloatKiller.Indicator, prefixed Signature., no Id twice' {
-        $r = Invoke-Signature (New-TestCard -Status 'HashMismatch' -Type 'None' -Original 'other.exe')
+        $r = @(Invoke-Signature (New-TestCard -Status 'HashMismatch' -Type 'None' -Original 'other.exe'))
         $r | ForEach-Object { $_.PSObject.TypeNames[0] | Should -Be 'BloatKiller.Indicator'; $_.Id | Should -BeLike 'Signature.*' }
         @($r.Id | Select-Object -Unique).Count | Should -Be $r.Count
     }
