@@ -1,0 +1,296 @@
+{
+  "HelperNamePatterns": [
+    "*updater*.exe",
+    "*update*.exe",
+    "*helper*.exe",
+    "*agent*.exe",
+    "*tray*.exe",
+    "*notifier*.exe"
+  ],
+  "Entries": [
+    {
+      "Id": "adobe-acrobat-update-service",
+      "Category": "Bloat",
+      "Match": {
+        "ServiceName": [
+          "AdobeARMservice"
+        ],
+        "FileName": [
+          "armsvc.exe"
+        ]
+      },
+      "Description": "Keeps Adobe Acrobat and Reader up to date; runs all the time as a service.",
+      "SafeToDisable": true,
+      "Action": "Set the service to Manual. Acrobat still checks for updates when it starts.",
+      "Notes": null
+    },
+    {
+      "Id": "adobe-acrobat-update-task",
+      "Category": "Bloat",
+      "Match": {
+        "TaskPath": [
+          "\\Adobe Acrobat Update Task"
+        ]
+      },
+      "Description": "Scheduled check for Adobe Acrobat and Reader updates.",
+      "SafeToDisable": true,
+      "Action": "Disable the task. Update Acrobat by hand or from its Help menu.",
+      "Notes": null
+    },
+    {
+      "Id": "java-update-scheduler",
+      "Category": "Bloat",
+      "Match": {
+        "FileName": [
+          "jusched.exe",
+          "jucheck.exe"
+        ],
+        "TaskPath": [
+          "\\Java Update Scheduler"
+        ]
+      },
+      "Description": "Java's update checker, started at logon.",
+      "SafeToDisable": true,
+      "Action": "Stop it starting at logon. Update Java by hand when needed.",
+      "Notes": null
+    },
+    {
+      "Id": "apple-software-update",
+      "Category": "Bloat",
+      "Match": {
+        "FileName": [
+          "SoftwareUpdate.exe",
+          "APSDaemon.exe"
+        ],
+        "Product": [
+          "Apple Software Update"
+        ]
+      },
+      "Description": "Apple's updater for iTunes and QuickTime.",
+      "SafeToDisable": true,
+      "Action": "Stop it starting at logon.",
+      "Notes": null
+    },
+    {
+      "Id": "google-crash-handler",
+      "Category": "Bloat",
+      "Match": {
+        "FileName": [
+          "GoogleCrashHandler.exe",
+          "GoogleCrashHandler64.exe"
+        ]
+      },
+      "Description": "Sends Google software crash reports; started at logon.",
+      "SafeToDisable": true,
+      "Action": "Stop it starting at logon. Google's scheduled update tasks are kept.",
+      "Notes": "Only the logon launcher is listed. Google and Edge update tasks are deliberately not in this file."
+    },
+    {
+      "Id": "spotify-at-logon",
+      "Category": "Bloat",
+      "Match": {
+        "FileName": [
+          "Spotify.exe",
+          "SpotifyWebHelper.exe"
+        ]
+      },
+      "Description": "Spotify, started at logon.",
+      "SafeToDisable": true,
+      "Action": "Stop it starting at logon.",
+      "Notes": null
+    },
+    {
+      "Id": "steam-at-logon",
+      "Category": "Bloat",
+      "Match": {
+        "FileName": [
+          "steam.exe"
+        ]
+      },
+      "Description": "The Steam game client, started at logon.",
+      "SafeToDisable": true,
+      "Action": "Stop it starting at logon.",
+      "Notes": null
+    },
+    {
+      "Id": "discord-at-logon",
+      "Category": "Bloat",
+      "Match": {
+        "FileName": [
+          "Discord.exe"
+        ]
+      },
+      "Description": "Discord chat, started at logon.",
+      "SafeToDisable": true,
+      "Action": "Stop it starting at logon.",
+      "Notes": null
+    },
+    {
+      "Id": "skype-consumer-at-logon",
+      "Category": "Bloat",
+      "Match": {
+        "FileName": [
+          "Skype.exe"
+        ],
+        "Product": [
+          "Skype"
+        ]
+      },
+      "Description": "Consumer Skype, started at logon.",
+      "SafeToDisable": true,
+      "Action": "Stop it starting at logon.",
+      "Notes": null
+    },
+    {
+      "Id": "itunes-helper",
+      "Category": "Bloat",
+      "Match": {
+        "FileName": [
+          "iTunesHelper.exe"
+        ]
+      },
+      "Description": "Detects an iPod or iPhone being plugged in and opens iTunes; started at logon.",
+      "SafeToDisable": true,
+      "Action": "Stop it starting at logon. iTunes still opens when you start it.",
+      "Notes": null
+    },
+    {
+      "Id": "xbox-game-bar",
+      "Category": "Bloat",
+      "Match": {
+        "FileName": [
+          "GameBarPresenceWriter.exe",
+          "GameBar.exe"
+        ]
+      },
+      "Description": "Xbox Game Bar's background parts.",
+      "SafeToDisable": true,
+      "Action": "Stop it starting at logon, or turn Game Bar off in Settings.",
+      "Notes": null
+    },
+    {
+      "Id": "phone-link-at-logon",
+      "Category": "Bloat",
+      "Match": {
+        "FileName": [
+          "PhoneExperienceHost.exe",
+          "YourPhone.exe"
+        ]
+      },
+      "Description": "Phone Link, started at logon.",
+      "SafeToDisable": true,
+      "Action": "Stop it starting at logon.",
+      "Notes": null
+    },
+    {
+      "Id": "xbox-services",
+      "Category": "Bloat",
+      "Match": {
+        "ServiceName": [
+          "XblAuthManager",
+          "XblGameSave",
+          "XboxGipSvc",
+          "XboxNetApiSvc"
+        ]
+      },
+      "Description": "Xbox sign-in, game save and accessory services.",
+      "SafeToDisable": true,
+      "Action": "Set the service to Manual. Xbox games and accessories need them.",
+      "Notes": null
+    },
+    {
+      "Id": "retail-demo-service",
+      "Category": "Bloat",
+      "Match": {
+        "ServiceName": [
+          "RetailDemo"
+        ]
+      },
+      "Description": "Used only on store demonstration PCs.",
+      "SafeToDisable": true,
+      "Action": "Set the service to Disabled.",
+      "Notes": null
+    },
+    {
+      "Id": "fax-service",
+      "Category": "Bloat",
+      "Match": {
+        "ServiceName": [
+          "Fax"
+        ]
+      },
+      "Description": "Lets the computer send and receive faxes.",
+      "SafeToDisable": true,
+      "Action": "Set the service to Disabled unless you fax from this computer.",
+      "Notes": null
+    },
+    {
+      "Id": "maps-broker",
+      "Category": "Bloat",
+      "Match": {
+        "ServiceName": [
+          "MapsBroker"
+        ]
+      },
+      "Description": "Downloads offline maps for the Maps app.",
+      "SafeToDisable": true,
+      "Action": "Set the service to Manual.",
+      "Notes": null
+    },
+    {
+      "Id": "pup-driver-updater",
+      "Category": "Pup",
+      "Match": {
+        "Product": [
+          "*driver updater*",
+          "*driver booster*"
+        ]
+      },
+      "Description": "A driver updater tool. These are often paid nag-ware that makes driver changes you did not ask for.",
+      "SafeToDisable": false,
+      "Action": "Review it. Uninstall it if you did not choose to install it.",
+      "Notes": "Generic product-name pattern only; no vendor is named."
+    },
+    {
+      "Id": "pup-pc-optimizer",
+      "Category": "Pup",
+      "Match": {
+        "Product": [
+          "*pc optimizer*",
+          "*registry cleaner*",
+          "*pc cleaner*"
+        ]
+      },
+      "Description": "A system optimizer or registry cleaner. These rarely help and often nag you to pay.",
+      "SafeToDisable": false,
+      "Action": "Review it. Uninstall it if you did not choose to install it.",
+      "Notes": "Generic product-name pattern only; no vendor is named."
+    },
+    {
+      "Id": "pup-toolbar",
+      "Category": "Pup",
+      "Match": {
+        "Product": [
+          "*toolbar*"
+        ]
+      },
+      "Description": "A browser toolbar, usually installed alongside other software.",
+      "SafeToDisable": false,
+      "Action": "Review it. Remove it from the browser and uninstall it.",
+      "Notes": "Generic product-name pattern only; no vendor is named."
+    },
+    {
+      "Id": "pup-coupon-shopping-helper",
+      "Category": "Pup",
+      "Match": {
+        "Product": [
+          "*coupon*"
+        ]
+      },
+      "Description": "A shopping or coupon helper that watches your browsing.",
+      "SafeToDisable": false,
+      "Action": "Review it. Uninstall it if you did not choose to install it.",
+      "Notes": "Generic product-name pattern only; no vendor is named."
+    }
+  ]
+}
