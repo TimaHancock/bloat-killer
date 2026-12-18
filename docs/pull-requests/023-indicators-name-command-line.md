@@ -87,7 +87,7 @@ One **`Lolbin.KnownAbuse`** (Malicious, **High**) per card when any rule matches
 
 **`lolbins.json` (data, owned by this PR in wave 2):** PR 021 proved only that each pattern compiles; this PR proves each on real-shaped command lines and tightens one:
 - `script-host-from-temp`: `\\Temp\\[^\s"]*\.(vbs|vbe|js|jse|wsf)` misses a quoted script path with a space after `Temp\` (`"C:\Users\John Smith\AppData\Local\Temp\my script.vbs"`). New pattern: `\\Temp\\[^"]*?\.(vbs|vbe|jse|js|wsf)\b` (**anchor D1**; `\b` keeps `.json` out).
-- **Plan sync:** if the merged `powershell-encoded` pattern does not accept an en or em dash before the switch (PowerShell does: `–enc`), this PR adds `\u2013\u2014` to its `[-/]` class (JSON stays ASCII: `\u` escapes). The test exists either way.
+- **Plan sync (done 2026-12-17: the dash fix landed in PR 021, so this PR does NOT touch the dash class):** if the merged `powershell-encoded` pattern does not accept an en or em dash before the switch (PowerShell does: `–enc`), this PR adds `\u2013\u2014` to its `[-/]` class (JSON stays ASCII: `\u` escapes). The test exists either way.
 - No other entry changes; the file stays ASCII and loads through `Get-BkRuleSet` (its own tests, PR 021, still pass).
 
 ## 3. Files
