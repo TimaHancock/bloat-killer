@@ -22,7 +22,7 @@ Development was stopped cleanly to move to a new computer. Nothing is half-merge
 
 **To resume on the new computer:**
 1. Clone, `git checkout epic/03-indicators-verdicts`, and fetch the `pr/022`-`pr/026` branches.
-2. Install: PowerShell 7 and Windows PowerShell 5.1, Pester 5.5 or later (not 6), PSScriptAnalyzer; and claude-pack (`C:\dev\claude-pack\install.ps1`) for the agents (`planner`, `implementer`, `gate-runner`, reviewers). The gate-runner profile was changed on 2026-12-17 (parallel gates, one in-process mutation script, pass/fail only); claude-pack commit 53b83ad.
+2. Install: PowerShell 7 and Windows PowerShell 5.1, Pester 5.5 or later (not 6), PSScriptAnalyzer; and claude-pack (clone https://github.com/TimaHancock/claude-pack and run its `install.ps1`) for the agents (`planner`, `implementer`, `gate-runner`, reviewers). The gate-runner profile was changed on 2026-12-17 (parallel gates, one in-process mutation script, pass/fail only); claude-pack commit 572bcc2.
 3. Run the full suite on both shells once on `epic/03-indicators-verdicts` to confirm the new machine (expect 1066 passing).
 4. Per wave-2 branch: an `implementer` finishes it against its plan (each WIP commit says what was saved), then gates, reviews, merge, release chores, as in WORKFLOW.md. 023's plan sync is already done (the dash fix is in 021).
 5. Then 027 (planned: `docs/pull-requests/027-indicators-verdict-engine.md`; plan sync against the merged 022-026 first), then the order in §3.
