@@ -38,7 +38,7 @@ function Get-BkRuleSet {
 
     # --- small checks, each throwing "Rule file '<file>', entry '<Id or #n>': <problem>" ---------------------------
 
-    function Stop-Rule([string] $File, [string] $Entry, [string] $Problem) {
+    function Invoke-RuleFailure([string] $File, [string] $Entry, [string] $Problem) {
         if ($Entry) {
             throw "Rule file '$File', entry '$Entry': $Problem"
         }
@@ -54,7 +54,7 @@ function Get-BkRuleSet {
     function Get-RequiredText($Object, [string] $Name, [string] $File, [string] $Entry) {
         $value = Get-Field $Object $Name
         if ($value -isnot [string] -or [string]::IsNullOrWhiteSpace($value)) {
-            Stop-Rule $File $Entry "missing or blank required field '$Name'"
+            Invoke-RuleFailure $File $Entry "missing or blank required field '$Name'"
         }
         $value
     }
@@ -64,7 +64,7 @@ function Get-BkRuleSet {
         $list = [string[]]@($Value | Where-Object { $null -ne $_ })
         foreach ($text in $list) {
             if ([string]::IsNullOrWhiteSpace($text)) {
-                Stop-Rule $File $Entry "'$Field' holds a blank pattern"
+                Invoke-RuleFailure $File $Entry "'$Field' holds a blank pattern"
             }
         }
         , $list
@@ -74,18 +74,18 @@ function Get-BkRuleSet {
         try {
             $null = '' -like $Pattern
         } catch {
-            Stop-Rule $File $Entry "bad wildcard pattern '$Pattern': $($_.Exception.Message)"
+            Invoke-RuleFailure $File $Entry "bad wildcard pattern '$Pattern': $($_.Exception.Message)"
         }
     }
 
     # Match: an object of lists. Returns all six keys, empty when not listed.
     function Get-MatchObject($Raw, [string[]] $Allowed, [string] $File, [string] $Entry) {
         if ($null -eq $Raw -or $Raw -isnot [System.Management.Automation.PSCustomObject]) {
-            Stop-Rule $File $Entry "missing 'Match' (an object of match keys)"
+            Invoke-RuleFailure $File $Entry "missing 'Match' (an object of match keys)"
         }
         foreach ($name in $Raw.PSObject.Properties.Name) {
             if ($Allowed -cnotcontains $name) {
-                Stop-Rule $File $Entry "unknown match key '$name' (allowed: $($Allowed -join ', '))"
+                Invoke-RuleFailure $File $Entry "unknown match key '$name' (allowed: $($Allowed -join ', '))"
             }
         }
         $result = [ordered]@{}
@@ -97,7 +97,7 @@ function Get-BkRuleSet {
             $result[$key] = $patterns
         }
         if (-not $any) {
-            Stop-Rule $File $Entry "'Match' has no key with a pattern"
+            Invoke-RuleFailure $File $Entry "'Match' has no key with a pattern"
         }
         [pscustomobject]$result
     }
@@ -111,7 +111,7 @@ function Get-BkRuleSet {
     $idFiles = @{}
     function Register-Id([string] $Id, [string] $File) {
         if ($idFiles.ContainsKey($Id)) {
-            Stop-Rule $File $Id "Id is also used in '$($idFiles[$Id])'"
+            Invoke-RuleFailure $File $Id "Id is also used in '$($idFiles[$Id])'"
         }
         $idFiles[$Id] = $File
     }
@@ -122,31 +122,31 @@ function Get-BkRuleSet {
         try {
             $text = Get-BkFileText -Path $path
         } catch {
-            Stop-Rule $path '' "could not be read: $($_.Exception.Message)"
+            Invoke-RuleFailure $path '' "could not be read: $($_.Exception.Message)"
         }
         if ($null -eq $text) {
-            Stop-Rule $path '' 'file not found'
+            Invoke-RuleFailure $path '' 'file not found'
         }
         if ($text.Contains([string][char]0xFFFD)) {
-            Stop-Rule $Name '' 'holds characters that could not be read; save it as UTF-8'
+            Invoke-RuleFailure $Name '' 'holds characters that could not be read; save it as UTF-8'
         }
         if ([string]::IsNullOrWhiteSpace($text)) {
-            Stop-Rule $Name '' 'is empty'
+            Invoke-RuleFailure $Name '' 'is empty'
         }
         try {
             $root = ConvertFrom-Json -InputObject $text -ErrorAction Stop
         } catch {
-            Stop-Rule $Name '' "is not valid JSON: $($_.Exception.Message)"
+            Invoke-RuleFailure $Name '' "is not valid JSON: $($_.Exception.Message)"
         }
         if ($root -isnot [System.Management.Automation.PSCustomObject]) {
-            Stop-Rule $Name '' 'must hold one JSON object at the top'
+            Invoke-RuleFailure $Name '' 'must hold one JSON object at the top'
         }
         $root
     }
 
     function Get-EntryList($Root, [string] $Property, [string] $File) {
         if (-not $Root.PSObject.Properties[$Property]) {
-            Stop-Rule $File '' "missing the '$Property' list"
+            Invoke-RuleFailure $File '' "missing the '$Property' list"
         }
         , @(Get-Field $Root $Property | Where-Object { $null -ne $_ })
     }
@@ -156,7 +156,7 @@ function Get-BkRuleSet {
     $file = 'known-bloat.json'
     $root = Read-RuleFile $file
     if (-not $root.PSObject.Properties['HelperNamePatterns']) {
-        Stop-Rule $file '' "missing the 'HelperNamePatterns' list"
+        Invoke-RuleFailure $file '' "missing the 'HelperNamePatterns' list"
     }
     $helperPatterns = Get-TextList (Get-Field $root 'HelperNamePatterns') 'HelperNamePatterns' $file ''
     foreach ($pattern in $helperPatterns) { Assert-Wildcard $pattern $file '' }
@@ -169,11 +169,11 @@ function Get-BkRuleSet {
         $id = Get-RequiredText $entry 'Id' $file $label
         $category = Get-Field $entry 'Category'
         if ($category -cnotin @('Bloat', 'Pup')) {
-            Stop-Rule $file $label "'Category' must be Bloat or Pup, not '$category'"
+            Invoke-RuleFailure $file $label "'Category' must be Bloat or Pup, not '$category'"
         }
         $safe = Get-Field $entry 'SafeToDisable'
         if ($safe -isnot [bool]) {
-            Stop-Rule $file $label "'SafeToDisable' must be true or false, not '$safe'"
+            Invoke-RuleFailure $file $label "'SafeToDisable' must be true or false, not '$safe'"
         }
         $knownBloat += [pscustomobject]@{
             PSTypeName    = 'BloatKiller.KnownBloatRule'
@@ -202,21 +202,21 @@ function Get-BkRuleSet {
 
         $proof = Get-Field $entry 'Proof'
         if ($null -ne $proof -and $proof -isnot [System.Management.Automation.PSCustomObject]) {
-            Stop-Rule $file $label "'Proof' must be an object with Signer and/or Folder"
+            Invoke-RuleFailure $file $label "'Proof' must be an object with Signer and/or Folder"
         }
         $signer = @()
         $folder = @()
         if ($proof) {
             foreach ($name in $proof.PSObject.Properties.Name) {
                 if (@('Signer', 'Folder') -cnotcontains $name) {
-                    Stop-Rule $file $label "unknown proof key '$name' (allowed: Signer, Folder)"
+                    Invoke-RuleFailure $file $label "unknown proof key '$name' (allowed: Signer, Folder)"
                 }
             }
             $signer = Get-TextList (Get-Field $proof 'Signer') 'Signer' $file $label
             $folder = Get-TextList (Get-Field $proof 'Folder') 'Folder' $file $label
         }
         if ($signer.Count -eq 0 -and $folder.Count -eq 0) {
-            Stop-Rule $file $label 'a protected entry needs a signer or folder, so a copy elsewhere is not protected'
+            Invoke-RuleFailure $file $label 'a protected entry needs a signer or folder, so a copy elsewhere is not protected'
         }
         foreach ($pattern in $signer) { Assert-Wildcard $pattern $file $label }
         $folder = [string[]]@($folder | ForEach-Object { ConvertTo-BkExpandedPath $_ })
@@ -240,7 +240,7 @@ function Get-BkRuleSet {
         $name = Get-RequiredText $entry 'Name' $file $label
         $folders = Get-TextList (Get-Field $entry 'Folders') 'Folders' $file $name
         if ($folders.Count -eq 0) {
-            Stop-Rule $file $name "missing or empty 'Folders'"
+            Invoke-RuleFailure $file $name "missing or empty 'Folders'"
         }
         $coreProcesses += [pscustomobject]@{
             PSTypeName = 'BloatKiller.CoreProcess'
@@ -262,14 +262,14 @@ function Get-BkRuleSet {
         $id = Get-RequiredText $entry 'Id' $file $label
         $binary = Get-TextList (Get-Field $entry 'Binary') 'Binary' $file $label
         if ($binary.Count -eq 0) {
-            Stop-Rule $file $label "missing or empty 'Binary'"
+            Invoke-RuleFailure $file $label "missing or empty 'Binary'"
         }
         $pattern = Get-RequiredText $entry 'ArgumentPattern' $file $label
         try {
             $regex = New-Object -TypeName System.Text.RegularExpressions.Regex -ArgumentList $pattern, 'IgnoreCase, CultureInvariant'
         } catch {
             $reason = if ($_.Exception.InnerException) { $_.Exception.InnerException.Message } else { $_.Exception.Message }
-            Stop-Rule $file $label "bad regular expression: $reason"
+            Invoke-RuleFailure $file $label "bad regular expression: $reason"
         }
         $lolbins += [pscustomobject]@{
             PSTypeName      = 'BloatKiller.LolbinRule'

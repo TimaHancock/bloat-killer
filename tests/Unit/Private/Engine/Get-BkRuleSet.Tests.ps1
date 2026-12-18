@@ -8,6 +8,8 @@ BeforeAll {
     $script:ManifestPath = Join-Path -Path $PSScriptRoot -ChildPath '..\..\..\..\src\BloatKiller\BloatKiller.psd1'
     Import-Module -Name $ManifestPath -Force -ErrorAction Stop
     $script:ModuleBase = (Get-Module -Name BloatKiller).ModuleBase
+    . (Join-Path $PSScriptRoot '..\..\..\Shared\New-BkFakeRuleSet.ps1')
+    . (Join-Path $PSScriptRoot '..\..\..\Shared\New-BkFakeContext.ps1')
 
     # The text each rule file returns; an Exception value is thrown instead (an unreadable file).
     # (Global, because a mock body runs in the module's scope and cannot see this file's variables.)
@@ -253,5 +255,63 @@ Describe 'Shipped rule files' {
 
     It 'are plain ASCII text' {
         $KnownBloatText | Should -Match '^[\x00-\x7F]*$'
+    }
+}
+
+Describe 'Fakes in step with the real rule set' {
+    BeforeAll {
+        Mock -CommandName Get-BkFileText -ModuleName BloatKiller -MockWith {
+            if (Test-Path -LiteralPath $Path) { [System.IO.File]::ReadAllText($Path) }
+        }
+        $script:Real = Get-Rules
+        $script:Fake = New-BkFakeRuleSet
+    }
+
+    It 'gives the rule set the same property names as the real one' {
+        $Fake.PSObject.Properties.Name | Should -Be $Real.PSObject.Properties.Name
+    }
+
+    It 'gives each rule kind the same property names as the real one: <Kind>' -ForEach @(
+        @{ Kind = 'KnownBloat' }, @{ Kind = 'Protected' }, @{ Kind = 'CoreProcesses' }, @{ Kind = 'Lolbins' }
+    ) {
+        $Fake.$Kind[0].PSObject.Properties.Name | Should -Be $Real.$Kind[0].PSObject.Properties.Name
+        $Fake.$Kind[0].PSObject.TypeNames[0] | Should -Be $Real.$Kind[0].PSObject.TypeNames[0]
+    }
+
+    It 'gives Match the same six keys, each a string[]' {
+        $Fake.KnownBloat[0].Match.PSObject.Properties.Name | Should -Be $Real.KnownBloat[0].Match.PSObject.Properties.Name
+        $Fake.Protected[0].Match.PSObject.Properties.Name | Should -Be $Real.Protected[0].Match.PSObject.Properties.Name
+        ($Fake.KnownBloat[0].Match.ServiceName -is [string[]]) | Should -BeTrue
+        ($Fake.KnownBloat[0].Match.TaskPath -is [string[]]) | Should -BeTrue
+    }
+
+    It 'gives the fake LOLBin a regex that ignores case' {
+        $Fake.Lolbins[0].ArgumentPattern | Should -BeOfType [regex]
+        $Fake.Lolbins[0].ArgumentPattern.IsMatch('X -ENC y') | Should -BeTrue
+    }
+
+    It 'replaces a list with the entries given, filling defaults' {
+        $custom = New-BkFakeRuleSet -KnownBloat @(@{ Id = 'x'; Category = 'Pup'; Match = @{ Company = 'Fake Co' } })
+        @($custom.KnownBloat).Count | Should -Be 1
+        $custom.KnownBloat[0].Category | Should -Be 'Pup'
+        $custom.KnownBloat[0].Match.Company | Should -Be @('Fake Co')
+        $custom.KnownBloat[0].Action | Should -Not -BeNullOrEmpty
+        @($custom.Protected).Count | Should -Be 1
+    }
+
+    It 'builds a context with the five properties and their defaults' {
+        $context = New-BkFakeContext
+        $context.PSObject.Properties.Name | Should -Be @('Rules', 'Scan', 'InstalledPrograms', 'Detections', 'Now')
+        $context.Rules.PSObject.TypeNames[0] | Should -Be 'BloatKiller.RuleSet'
+        $context.Scan.PSObject.TypeNames[0] | Should -Be 'BloatKiller.ScanResult'
+        $context.Scan.IsElevated | Should -BeTrue
+        @($context.Scan.Processes).Count | Should -Be 0
+        @($context.InstalledPrograms).Count | Should -Be 0
+        $context.Detections | Should -BeNullOrEmpty
+        $context.Now | Should -Be ([datetime]'2026-01-15 10:00')
+    }
+
+    It 'treats empty Detections as "none", different from $null' {
+        $null -eq (New-BkFakeContext -Detections @()).Detections | Should -BeFalse
     }
 }
