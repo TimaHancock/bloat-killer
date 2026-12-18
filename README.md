@@ -25,6 +25,9 @@ Get-BloatInfo 'Fake*' -Scan $scan | Show-BloatInfo  # the card as a page in your
 
 `Get-BloatInfo` without `-Scan` runs a scan first. Everything is read-only: nothing on the computer is changed (`Export-BloatInfoCard -Path` writes only the file you name; `Show-BloatInfo` writes its page to your temp folder, or `-Path`). Read redacted text before sharing it: a name written some other way, such as an email address, isn't caught.
 
+## Rule files
+Three JSON files in `src\BloatKiller\Data` drive the verdicts (from Phase 3): `known-bloat.json` (the starter list of known bloat and PUPs), `protected.json` (security and management agents never flagged) and `lolbins.json` (system tools that attackers misuse). To protect your company's agents, add them to `protected.json` with a signer or a folder as proof: a name alone is never enough, so a copy of a protected name in a temp folder is not protected. A bad entry stops the command with a message naming the file and the entry.
+
 ## Develop
 ```powershell
 .\build\Invoke-Tests.ps1   # unit tests (all system calls are mocked)

@@ -294,8 +294,13 @@ Three small files (tens of entries, a few KB), read once per command; about 100 
 
 ## 12. PR review
 
-(empty until the PR is reviewed)
+- **Gates (first run):** 1051 tests on pwsh 7 and 5.1, lint clean, all 15 mutations caught. The gate-runner took 42 minutes: the 15 mutations ran three times (twice more only to get failing test names) and the shells ran one after another. The profile was changed afterwards (parallel gates, one in-process mutation script, pass/fail only).
+- **standards-reviewer:** no hard violations. Judgement calls left: the entry-loop scaffold repeats four times in the loader; `CoreProcesses` errors named the same entry two ways; `ConvertTo-BkIndicator` has no caller until PR 022.
+- **spec-reviewer:** nothing missing except that only the Google updater entry ships (Edge and Firefox cut: match keys cannot see arguments) - listed for the epic handoff. All five implementer deviations accepted.
+- **code-review (medium):** two important and five nits, all fixed in e934be1 except the first nit: non-text list items are rejected; en dash, em dash and horizontal bar are accepted as parameter prefixes in `lolbins.json` (ASCII `\u` escapes); bare file names in every message; duplicate `CoreProcesses` names rejected; Id pattern ends in `\z`; a clear message when the module path is null. Left: the `*toolbar*`/`*coupon*` PUP patterns are broad (Q4 starter-list review).
+- **Gates (after fixes):** 1066 tests on both shells, 6 new mutations all caught, lint clean on re-run (a PSScriptAnalyzer null-reference crash appeared once and also on the previous commit; it is intermittent, not the code). Gate time about 6 minutes.
+- **blast-radius:** not needed; new files, plus one word in the ASCII check of `Module.Tests.ps1`.
 
 ---
 
-**Usage:**
+**Usage:** implementer 114,874; implementer (fixes) 79,683; gate-runner 78,003 (first run, 42 min) and 61,673 (after fixes, about 6 min); standards-reviewer 57,270; spec-reviewer 67,547; planner 141,633 (shared with PR 020). Code-review ran in the main session (not metered here).

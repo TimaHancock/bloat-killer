@@ -3,6 +3,11 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.16.0] - Unreleased
+
+### Added
+- Rule files (`Data\known-bloat.json`, `protected.json`, `lolbins.json`) with starter entries, and the loader that checks them. Nothing uses them yet (Epic 03 PRs 022-027) (PR 021).
+
 ## [0.15.1] - Unreleased
 
 ### Changed
