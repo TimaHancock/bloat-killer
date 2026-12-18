@@ -102,6 +102,13 @@ Describe 'Get-BkRuleSet' {
             @{ Case = 'no HelperNamePatterns'; File = 'known-bloat.json'; Change = { param($b) $b['known-bloat.json'].Remove('HelperNamePatterns') }; Expect = "*known-bloat.json*HelperNamePatterns*" }
             @{ Case = 'duplicate Id across files'; File = 'lolbins.json'; Change = { param($b) $b['lolbins.json'].Entries[0].Id = 'fake-bloat' }; Expect = "*lolbins.json*fake-bloat*known-bloat.json*" }
             @{ Case = 'duplicate Id, other case'; File = 'lolbins.json'; Change = { param($b) $b['lolbins.json'].Entries[0].Id = 'FAKE-Shield' }; Expect = "*lolbins.json*protected.json*" }
+            @{ Case = 'object in a match list'; File = 'known-bloat.json'; Change = { param($b) $b['known-bloat.json'].Entries[0].Match = [ordered]@{ ServiceName = @([ordered]@{ Name = 'WinDefend' }) } }; Expect = "*known-bloat.json*fake-bloat*ServiceName*" }
+            @{ Case = 'boolean in a match list'; File = 'known-bloat.json'; Change = { param($b) $b['known-bloat.json'].Entries[0].Match = [ordered]@{ FileName = @($true) } }; Expect = "*known-bloat.json*fake-bloat*FileName*" }
+            @{ Case = 'number in a helper pattern list'; File = 'known-bloat.json'; Change = { param($b) $b['known-bloat.json'].HelperNamePatterns = @(5) }; Expect = "*known-bloat.json*HelperNamePatterns*" }
+            @{ Case = 'number in a proof Signer list'; File = 'protected.json'; Change = { param($b) $b['protected.json'].Entries[0].Proof = [ordered]@{ Signer = @(7) } }; Expect = "*protected.json*fake-shield*Signer*" }
+            @{ Case = 'object in a proof Folder list'; File = 'protected.json'; Change = { param($b) $b['protected.json'].Entries[0].Proof = [ordered]@{ Folder = @([ordered]@{ A = 1 }) } }; Expect = "*protected.json*fake-shield*Folder*" }
+            @{ Case = 'boolean in a Binary list'; File = 'lolbins.json'; Change = { param($b) $b['lolbins.json'].Entries[0].Binary = @($false) }; Expect = "*lolbins.json*fake-encoded*Binary*" }
+            @{ Case = 'duplicate core process Name, other case'; File = 'protected.json'; Change = { param($b) $b['protected.json'].CoreProcesses += [ordered]@{ Name = 'SVCHOST.exe'; Folders = @('C:\Windows\System32') } }; Expect = "*protected.json*SVCHOST.exe*" }
             @{ Case = 'duplicate Id within a file'; File = 'lolbins.json'; Change = { param($b) $b['lolbins.json'].Entries += $b['lolbins.json'].Entries[0] }; Expect = "*lolbins.json*fake-encoded*" }
         ) {
             $base = New-Base
@@ -110,14 +117,19 @@ Describe 'Get-BkRuleSet' {
             { Get-Rules } | Should -Throw -ExpectedMessage $Expect
         }
 
-        It 'names the full path when a file is missing' {
+        It 'names the bare file name when a file is missing' {
             $Files.Remove('protected.json')
-            { Get-Rules } | Should -Throw -ExpectedMessage "*$($ModuleBase -replace '\\', '?')?Data?protected.json*"
+            { Get-Rules } | Should -Throw -ExpectedMessage "Rule file 'protected.json': file not found"
         }
 
         It 'keeps the adapter error when a file is unreadable' {
             $Files['lolbins.json'] = [System.UnauthorizedAccessException]::new('Fake access denied')
-            { Get-Rules } | Should -Throw -ExpectedMessage '*lolbins.json*Fake access denied*'
+            { Get-Rules } | Should -Throw -ExpectedMessage "Rule file 'lolbins.json': could not be read*Fake access denied*"
+        }
+
+        It 'throws a rule-file message when it is not run from inside the module' {
+            . (Join-Path $ModuleBase 'Private\Engine\Get-BkRuleSet.ps1')
+            { Get-BkRuleSet } | Should -Throw -ExpectedMessage '*Rule file*module*'
         }
 
         It 'refuses text with a replacement character, telling you to save as UTF-8' {
@@ -251,6 +263,18 @@ Describe 'Shipped rule files' {
                 foreach ($pattern in $rule.Match.TaskPath) { $task | Should -Not -BeLike $pattern }
             }
         }
+    }
+
+    It 'match powershell -<dash>EncodedCommand for every dash PowerShell accepts' -ForEach @(
+        @{ Dash = '-' }, @{ Dash = '/' }, @{ Dash = [string][char]0x2013 }, @{ Dash = [string][char]0x2014 }, @{ Dash = [string][char]0x2015 }
+    ) {
+        $rule = @($Shipped.Lolbins | Where-Object Id -EQ 'powershell-encoded')[0]
+        $rule.ArgumentPattern.IsMatch("powershell.exe ${Dash}EncodedCommand AAAA") | Should -BeTrue
+    }
+
+    It 'match certutil with an en dash before urlcache' {
+        $rule = @($Shipped.Lolbins | Where-Object Id -EQ 'certutil-download')[0]
+        $rule.ArgumentPattern.IsMatch("certutil.exe $([char]0x2013)urlcache -f x y") | Should -BeTrue
     }
 
     It 'are plain ASCII text' {

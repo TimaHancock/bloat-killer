@@ -34,7 +34,11 @@ function Get-BkRuleSet {
 
     $matchKeys = @('ServiceName', 'TaskPath', 'FileName', 'Signer', 'Company', 'Product')
     $protectedMatchKeys = @('ServiceName', 'TaskPath', 'FileName', 'Product')
-    $dataFolder = Join-Path -Path $MyInvocation.MyCommand.Module.ModuleBase -ChildPath 'Data'
+    $module = $MyInvocation.MyCommand.Module
+    if (-not $module) {
+        throw 'Rule files cannot be found: Get-BkRuleSet must run from inside the BloatKiller module.'
+    }
+    $dataFolder = Join-Path -Path $module.ModuleBase -ChildPath 'Data'
 
     # --- small checks, each throwing "Rule file '<file>', entry '<Id or #n>': <problem>" ---------------------------
 
@@ -61,13 +65,16 @@ function Get-BkRuleSet {
 
     # A list of patterns; a single string counts as a one-item list.
     function Get-TextList($Value, [string] $Field, [string] $File, [string] $Entry) {
-        $list = [string[]]@($Value | Where-Object { $null -ne $_ })
-        foreach ($text in $list) {
-            if ([string]::IsNullOrWhiteSpace($text)) {
+        $items = @($Value | Where-Object { $null -ne $_ })
+        foreach ($item in $items) {
+            if ($item -isnot [string]) {
+                Invoke-RuleFailure $File $Entry "'$Field' must hold only text patterns, not '$item'"
+            }
+            if ([string]::IsNullOrWhiteSpace($item)) {
                 Invoke-RuleFailure $File $Entry "'$Field' holds a blank pattern"
             }
         }
-        , $list
+        , [string[]]$items
     }
 
     function Assert-Wildcard([string] $Pattern, [string] $File, [string] $Entry) {
@@ -122,10 +129,10 @@ function Get-BkRuleSet {
         try {
             $text = Get-BkFileText -Path $path
         } catch {
-            Invoke-RuleFailure $path '' "could not be read: $($_.Exception.Message)"
+            Invoke-RuleFailure $Name '' "could not be read: $($_.Exception.Message)"
         }
         if ($null -eq $text) {
-            Invoke-RuleFailure $path '' 'file not found'
+            Invoke-RuleFailure $Name '' 'file not found'
         }
         if ($text.Contains([string][char]0xFFFD)) {
             Invoke-RuleFailure $Name '' 'holds characters that could not be read; save it as UTF-8'
@@ -238,6 +245,9 @@ function Get-BkRuleSet {
         $index++
         $label = "CoreProcesses #$index"
         $name = Get-RequiredText $entry 'Name' $file $label
+        if ($coreProcesses | Where-Object { $_.Name -eq $name }) {
+            Invoke-RuleFailure $file $name "CoreProcesses lists '$name' twice"
+        }
         $folders = Get-TextList (Get-Field $entry 'Folders') 'Folders' $file $name
         if ($folders.Count -eq 0) {
             Invoke-RuleFailure $file $name "missing or empty 'Folders'"

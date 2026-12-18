@@ -6,7 +6,7 @@
         "powershell.exe",
         "pwsh.exe"
       ],
-      "ArgumentPattern": "(^|\\s)[-/](ec|e|en|enc|enco|encod|encode|encoded|encodedc|encodedco|encodedcom|encodedcomm|encodedcomma|encodedcomman|encodedcommand)(\\s|:|$)",
+      "ArgumentPattern": "(^|\\s)[-/\u2013\u2014\u2015](ec|e|en|enc|enco|encod|encode|encoded|encodedc|encodedco|encodedcom|encodedcomm|encodedcomma|encodedcomman|encodedcommand)(\\s|:|$)",
       "Reason": "PowerShell running an encoded (hidden) command."
     },
     {
@@ -46,7 +46,7 @@
       "Binary": [
         "certutil.exe"
       ],
-      "ArgumentPattern": "[-/]urlcache",
+      "ArgumentPattern": "[-/\u2013\u2014\u2015]urlcache",
       "Reason": "certutil downloading a file from the internet."
     },
     {

@@ -39,6 +39,7 @@ Describe 'ConvertTo-BkIndicator' {
         @{ Id = 'Location Temp' }
         @{ Id = 'location.temp' }
         @{ Id = 'Location.' }
+        @{ Id = "Location.Temp`n" }
     ) {
         { InModuleScope BloatKiller -Parameters @{ I = $Id } { param($I) ConvertTo-BkIndicator -Id $I -Category Pup -Severity Low -Reason 'x' } } | Should -Throw
     }

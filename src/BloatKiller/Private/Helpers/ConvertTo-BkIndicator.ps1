@@ -34,7 +34,7 @@ function ConvertTo-BkIndicator {
     [OutputType('BloatKiller.Indicator')]
     param(
         [Parameter(Mandatory = $true)]
-        [ValidatePattern('(?-i)^[A-Z][A-Za-z0-9]*\.[A-Z][A-Za-z0-9]*$')]
+        [ValidatePattern('(?-i)^[A-Z][A-Za-z0-9]*\.[A-Z][A-Za-z0-9]*\z')]
         [string] $Id,
 
         [Parameter(Mandatory = $true)]
