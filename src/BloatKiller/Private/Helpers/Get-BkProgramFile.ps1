@@ -14,7 +14,7 @@ function Get-BkProgramFile {
                               DLL behind a COM-handler action
 
         Each path is cleaned up and, for a bare name, searched for with
-        Resolve-BkExecutablePath. Paths that can't be placed are left out; a
+        Resolve-BkExecutablePath (not with -NoSearch). Paths that can't be placed are left out; a
         path given twice (in any case) is returned once. A path that still
         holds a %VARIABLE% is left out too: collectors expand variables, except
         that the task collector keeps per-user ones (%LOCALAPPDATA%...) as
@@ -25,6 +25,11 @@ function Get-BkProgramFile {
         A BloatKiller.Process, BloatKiller.Service, BloatKiller.StartupItem or
         BloatKiller.ScheduledTask from a scan. Anything else is an error
         (Get-BkItemKind).
+
+    .PARAMETER NoSearch
+        Only full paths: a bare name is left out instead of searched for, so
+        nothing on disk or in the registry is read. For callers that must not
+        read the system (indicators). Without it, nothing changes.
 
     .OUTPUTS
         System.String (none, one or several).
@@ -37,7 +42,9 @@ function Get-BkProgramFile {
     [OutputType([string])]
     param(
         [Parameter(Mandatory = $true)]
-        [psobject] $Item
+        [psobject] $Item,
+
+        [switch] $NoSearch
     )
 
     $paths = switch (Get-BkItemKind -Item $Item) {
@@ -52,7 +59,12 @@ function Get-BkProgramFile {
         if ([string]$path -match '%[^%\\]+%') {
             continue
         }
-        $full = Resolve-BkExecutablePath -Path $path
+        if ($NoSearch) {
+            $clean = ConvertTo-BkWindowsPath -Path $path
+            $full = if (Test-BkFullPath $clean) { $clean }                      # (anchor H1)
+        } else {
+            $full = Resolve-BkExecutablePath -Path $path
+        }
         if ($null -ne $full -and -not $seen.ContainsKey($full)) {
             $seen[$full] = $true
             $full

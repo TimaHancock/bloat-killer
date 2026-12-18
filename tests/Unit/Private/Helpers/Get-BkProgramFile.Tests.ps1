@@ -96,4 +96,55 @@ Describe 'Get-BkProgramFile' {
             (Invoke-ProgramFile (New-BkFakeScanItem 'BloatKiller.Process' @{ Path = $null })).Count | Should -Be 0
         }
     }
+
+    Context '-NoSearch' {
+        BeforeAll {
+            Mock -CommandName Resolve-BkExecutablePath -ModuleName BloatKiller -MockWith { throw 'Test searched for a program' }
+        }
+
+        It 'gives the same result as the default for full paths of each kind' {
+            $items = @(
+                (New-BkFakeScanItem 'BloatKiller.Process' @{ Path = 'C:\Program Files\FakeVendor\fakeapp.exe' })
+                (New-BkFakeScanItem 'BloatKiller.Service' @{ ExecutablePath = 'C:\Windows\System32\svchost.exe'; ServiceDll = 'C:\Windows\System32\fakesvc.dll' })
+                (New-BkFakeScanItem 'BloatKiller.StartupItem' @{ ExecutablePath = 'C:\Program Files\FakeVendor\tray.exe' })
+                (New-BkFakeScanItem 'BloatKiller.ScheduledTask' @{ Actions = @(
+                        [pscustomobject]@{ Type = 'Exec'; ExecutablePath = 'C:\Program Files\FakeVendor\update.exe' }
+                        [pscustomobject]@{ Type = 'ComHandler'; ExecutablePath = 'C:\Program Files\FakeVendor\handler.dll' }
+                    ) })
+            )
+            $expected = @(
+                , @('C:\Program Files\FakeVendor\fakeapp.exe')
+                , @('C:\Windows\System32\fakesvc.dll')
+                , @('C:\Program Files\FakeVendor\tray.exe')
+                , @('C:\Program Files\FakeVendor\update.exe', 'C:\Program Files\FakeVendor\handler.dll')
+            )
+            for ($i = 0; $i -lt $items.Count; $i++) {
+                $result = InModuleScope BloatKiller -Parameters @{ Item = $items[$i] } { param($Item) @(Get-BkProgramFile -Item $Item -NoSearch) }
+                $result | Should -Be $expected[$i]
+            }
+        }
+
+        It 'leaves out a bare name and never searches for it' {
+            $item = New-BkFakeScanItem 'BloatKiller.StartupItem' @{ ExecutablePath = 'fake.exe' }
+            $result = InModuleScope BloatKiller -Parameters @{ Item = $item } { param($Item) @(Get-BkProgramFile -Item $Item -NoSearch) }
+            $result.Count | Should -Be 0
+            Should -Invoke Resolve-BkExecutablePath -ModuleName BloatKiller -Times 0 -Exactly
+        }
+
+        It 'reads / as \' {
+            $item = New-BkFakeScanItem 'BloatKiller.StartupItem' @{ ExecutablePath = 'C:/Fake/a.exe' }
+            InModuleScope BloatKiller -Parameters @{ Item = $item } { param($Item) @(Get-BkProgramFile -Item $Item -NoSearch) } |
+                Should -Be @('C:\Fake\a.exe')
+        }
+
+        It 'still leaves out a path that holds a per-user variable, and gives a repeated path once' {
+            $task = New-BkFakeScanItem 'BloatKiller.ScheduledTask' @{ Actions = @(
+                    [pscustomobject]@{ Type = 'Exec'; ExecutablePath = '%LOCALAPPDATA%\FakeVendor\updater.exe' }
+                    [pscustomobject]@{ Type = 'Exec'; ExecutablePath = 'C:\Fake\a.exe' }
+                    [pscustomobject]@{ Type = 'Exec'; ExecutablePath = 'c:\fake\A.EXE' }
+                ) }
+            InModuleScope BloatKiller -Parameters @{ Item = $task } { param($Item) @(Get-BkProgramFile -Item $Item -NoSearch) } |
+                Should -Be @('C:\Fake\a.exe')
+        }
+    }
 }
