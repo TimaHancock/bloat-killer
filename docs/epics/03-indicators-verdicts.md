@@ -78,31 +78,31 @@ About 9 files.
 **Edge cases:** missing file (clear error naming it); invalid JSON; entry without a match key; protected entry without signer or folder (refused: see §1); bad wildcard or regex; duplicate `Id`; non-ASCII text (the module's 5.1 rule); rule files are read from the module folder, not the current folder.
 
 ### PR 022: indicators, file and trust
-**Goal:** PLAN §4.3's signature problems, location, recent appearance and "hidden" checks.
+**Goal:** PLAN §4.3's signature problems, location, recent appearance and "hidden" checks. *Planned: [plan](../pull-requests/022-indicators-file-trust.md); signer vs CompanyName moved to PR 025 (one owner for the vendor-name rule, so the wave stays parallel).*
 **Depends on:** PR 021 (`ConvertTo-BkIndicator`, the context and rule shapes, the fake builders); the card's `File` and `Origin` (PRs 011, 012).
 **Files:** `Private/Enrich/Indicators/Get-BkSignatureIndicator.ps1`, `Get-BkLocationIndicator.ps1`, `Get-BkFootprintIndicator.ps1` (recent + hidden), each + test. 6 files.
-**Edge cases:** unsigned vs invalid vs `HashMismatch` vs `NotTrusted`; catalog-signed Windows files are not "unsigned"; signer vs CompanyName compared loosely (`Microsoft Windows` vs `Microsoft Corporation`); OriginalFilename `.MUI` suffix and case; Temp, AppData, Public, ProgramData root (not its subfolders), Recycle Bin; random-looking names (a measurable rule, e.g. long runs of hex/consonants, no false hit on `{GUID}` folders Windows makes); 8.3 user folders (`C:\Users\ABCDEF~1\AppData\...`) still match; "recent" uses the context's `Now`, never `Get-Date` inside; no version info *and* no installed owner for "hidden" (PLAN's "no window" isn't collected: left out, §4); host-program entries (no `File`) give nothing.
+**Edge cases:** unsigned vs invalid vs `HashMismatch` vs `NotTrusted`; catalog-signed Windows files are not "unsigned"; OriginalFilename `.MUI` suffix and case; Temp, AppData, Public, ProgramData root (not its subfolders), Recycle Bin; random-looking names (a measurable rule, e.g. long runs of hex/consonants, no false hit on `{GUID}` folders Windows makes); 8.3 user folders (`C:\Users\ABCDEF~1\AppData\...`) still match; "recent" uses the context's `Now`, never `Get-Date` inside; no version info *and* no installed owner for "hidden" (PLAN's "no window" isn't collected: left out, §4); host-program entries (no `File`) give nothing.
 
 ### PR 023: indicators, name and command line
-**Goal:** name masquerading and abused built-in binaries (LOLBins).
+**Goal:** name masquerading and abused built-in binaries (LOLBins). *Planned: [plan](../pull-requests/023-indicators-name-command-line.md); also owns `Data/lolbins.json` in wave 2 (one pattern tightened).*
 **Depends on:** PR 021 (`CoreProcesses`, `lolbins.json`, shapes).
-**Files:** `Private/Enrich/Indicators/Get-BkMasqueradeIndicator.ps1`, `Private/Helpers/Get-BkEditDistance.ps1`, `Private/Enrich/Indicators/Get-BkLolbinIndicator.ps1`, each + test. 6 files.
+**Files:** `Private/Enrich/Indicators/Get-BkMasqueradeIndicator.ps1`, `Private/Helpers/Get-BkEditDistance.ps1`, `Private/Enrich/Indicators/Get-BkLolbinIndicator.ps1`, each + test; `Data/lolbins.json`. 7 files.
 **Edge cases:** `svchost.exe` in `System32` and `SysWOW64` fine, anywhere else High; near misses `scvhost`, `lsasss`, `expl0rer` caught, but a short name one letter from a core name must not be flagged (`sms.exe` vs `smss.exe`): the plan sets a minimum length; case-insensitive; `.exe` optional; LOLBin on a process's command line, a task action's arguments and a startup entry's command; `-enc` abbreviations (`-e`, `-en`, `-EncodedCommand`); quoting; a host program with harmless arguments gives nothing.
 
 ### PR 024: indicators, process behaviour
-**Goal:** odd parents (the "spawner" case), network, and PLAN's two "runs all the time" bloat signs.
+**Goal:** odd parents (the "spawner" case), network, and PLAN's two "runs all the time" bloat signs. *Planned: [plan](../pull-requests/024-indicators-process-behaviour.md).*
 **Depends on:** PR 021; the card's `Processes` (lineage, network: PRs 013, 014) and the process row (CPU, memory: PR 002).
 **Files:** `Private/Enrich/Indicators/Get-BkParentIndicator.ps1`, `Get-BkNetworkIndicator.ps1`, `Get-BkIdleIndicator.ps1` (idle at logon; updater/helper names always running), each + test. 6 files.
 **Edge cases:** Office app or browser parent starting `cmd`, `powershell`, `wscript`, `mshta`; `services.exe` starting something outside expected folders; parent exited (`ParentMissing`) gives nothing, not a hit; network not read (scan verdicts, §5 Q1) gives "not checked"; only TCP listening and network-reachable counts (UDP is counted as listening for every DNS lookup: Epic 02 limit); `http.sys` ports under PID 4 aren't the program's (limit stays, said in the reason); "no installed owner" connecting out uses `Origin`; idle thresholds from the process row only, never a second sample; per-copy vs per-card (20 chrome copies).
 
 ### PR 025: indicators, persistence and vendor
-**Goal:** unusual start spots, one program started in 3 or more places, "belt and braces" (one vendor's service, task and Run key), bundled installs (matching InstallDate).
+**Goal:** unusual start spots, one program started in 3 or more places, "belt and braces" (one vendor's service, task and Run key), bundled installs (matching InstallDate), and signer vs CompanyName (moved from PR 022). *Planned: [plan](../pull-requests/025-indicators-persistence-vendor.md); belt and braces finds the other entries by the installed program's folder (scan rows carry no signer).*
 **Depends on:** PR 021; the card's `StartMethods` (PR 015); the context's `Scan` and `InstalledPrograms`.
-**Files:** `Private/Enrich/Indicators/Get-BkPersistenceIndicator.ps1`, `Get-BkVendorIndicator.ps1`, each + test. 4 files (a vendor-key helper + test if both functions need it: 6).
+**Files:** `Private/Enrich/Indicators/Get-BkPersistenceIndicator.ps1`, `Get-BkVendorIndicator.ps1`, each + test; `Private/Helpers/Get-BkProgramFile.ps1` + test (a `-NoSearch` switch: no disk search for scan rows). 6 files. The vendor key stays private to `Get-BkVendorIndicator` (its only user).
 **Edge cases:** IFEO debugger, Winlogon `Shell` other than `explorer.exe` and `Userinit` other than `userinit.exe,` (trailing comma normal); AppInit present is the sign whatever `IsEnabled` says, with "Windows blocks these under Secure Boot" in the reason (Epic 01 limit); "3 or more places" counts distinct start entries, not running copies; host programs (shared svchost) never count as one program (PR 015 rule); vendor from signer, else company, never from a file name; Microsoft and empty vendors excluded from belt-and-braces; same install date for programs installed together on day one of a new PC (many matches: a limit, not a hit, the plan picks the rule).
 
 ### PR 026: knowledge base match and Defender detections
-**Goal:** which `known-bloat.json` or `protected.json` entry an item is, for the verdict and the card's Knowledge base section; and Defender's existing detections for the file (PLAN §4.3).
+**Goal:** which `known-bloat.json` or `protected.json` entry an item is, for the verdict and the card's Knowledge base section; and Defender's existing detections for the file (PLAN §4.3). *Planned: [plan](../pull-requests/026-knowledge-defender.md); `Get-BkKnowledgeEntry -Card -Rules`; core processes are protected only as running processes in their folder.*
 **Depends on:** PR 021.
 **Files:** `Private/Engine/Get-BkKnowledgeEntry.ps1` + test, `Private/Adapters/Get-BkThreatDetection.ps1` + test (wraps `Get-MpThreatDetection`, read once per command), `Private/Enrich/Indicators/Get-BkDefenderIndicator.ps1` + test. 6 files.
 **Edge cases:** protected needs name *and* signer or folder (a masquerading copy must fall through to the masquerade check); an item matching both lists: protected wins; several known-bloat entries: the most specific (service name before company) wins, said in the detail; wildcards; Defender off, removed or replaced by another AV (the cmdlet missing or failing) gives "not checked", not an error; detections listed by path, compared after `ConvertTo-BkWindowsPath`, ignoring case; no detections is a normal answer.
@@ -111,12 +111,14 @@ About 9 files.
 **Goal:** run every family on a card and turn the indicators into PLAN §4.2's verdict, score, reasons and next step.
 **Depends on:** wave 2 (PRs 022-026: the family function names and PR 021's shapes).
 **Files:** `Private/Enrich/Get-BkIndicators.ps1` + test, `Private/Engine/Get-BkVerdict.ps1` + test, `Private/Engine/Get-BkIndicatorContext.ps1` + test (reads rules, installed programs and Defender detections once). 6 files.
+**Family contract** (fixed by the wave-2 plans, §1 of each): `Get-Bk<Family>Indicator -Card -Context`, at most one indicator per `Id` per card, nothing for a missing part, an empty `InstalledPrograms` meaning "owner list not read". **Candidates from wave 2's reviews:** an indicator for a protected *name* without its proof (non-core names; PR 026 §4); extract `Test-BkPathUnder` if a third caller of the folder `StartsWith` appears (PR 024 §11); the real context's `InstalledPrograms` must be the list the cards were built with.
 **Edge cases:** one family throwing doesn't lose the others (a "could not check" reason instead); protected beats any score; any High malicious indicator is Suspicious, never Bloat; known PUP entry with no malicious indicator is PUP; Necessary needs a valid signature *and* an installed owner or Windows component, and nothing against it; too little evidence is Unknown; "not checked" parts listed; reasons sorted most serious first; next step per verdict from PLAN §4.2 (Suspicious: "export the card for security", no action).
 
 ### PR 028: the card's Knowledge base and Verdict sections
 **Goal:** `Get-BloatInfo`, `Show-BloatInfo` and `Export-BloatInfoCard` show the knowledge base entry and the verdict instead of "not assessed yet".
 **Depends on:** PR 027 (`Get-BkVerdict`, `Get-BkIndicatorContext`); PR 026 (`Get-BkKnowledgeEntry`).
 **Files:** `Private/Enrich/Get-BkInfoCard.ps1` + test, `Private/Report/Get-BkCardSection.ps1` + test, `Public/Get-BloatInfo.ps1` + test (context built once per call), `tests/Shared/New-BkFakeCard.ps1`, `tests/Unit/Public/Redaction.EndToEnd.Tests.ps1` (a reason holding a user path is redacted). 8 files.
+**Also:** complete `New-BkFakeCard`'s parts to the real shape (`File.IsOSBinary`, `SignerSubject`, `RequestedPath`, `ProductVersion`; the process's `Path`, `StartTime`, `ParentProcessId`); wave 2's tests add them locally with `Add-Member`, as they couldn't edit the shared builder.
 **Edge cases:** a card read back from `Export-Clixml` without a verdict still renders (strict mode off in the renderer, PR 017); a verdict that failed shows its reason, the rest of the card still fills; no knowledge base entry says so plainly; reasons with paths are redacted by the existing text redaction; the HTML page encodes reason text.
 
 ### PR 029: the done test, every fixture case end to end
@@ -129,6 +131,7 @@ About 9 files.
 **Goal:** `Invoke-BloatScan` "enriches and classifies" (PLAN §2): every row gets its verdict, score and short reasons; `-Verbose` times each part (also the 6 s card question).
 **Depends on:** PR 027; PR 028 (both change `Get-BkInfoCard`).
 **Files:** `Public/Invoke-BloatScan.ps1` + test, `Private/Enrich/Get-BkInfoCard.ps1` + test (a quick mode: no hash, owner, network or task-run queries), `Private/Enrich/Get-BkFileInfo.ps1` + test (skip the hash; file info read once per path for the whole scan), `BloatKiller.Format.ps1xml` (verdict counts in the scan summary). 7 files.
+**Also:** card building is cards × scan rows today (`Get-BkStartMethod` asks every row for its program files per card) and PR 025's belt-and-braces check does the same: index each row's program files once per scan.
 **Edge cases:** the same file run by 20 items is read once; a failed card or verdict for one row doesn't stop the scan (row says why); a partial scan (`-Category Service`) still judged, with what's missing listed; not admin: fewer facts, "not checked" not "clean"; a scan saved with `Export-Clixml` and read back keeps the verdicts; time added to the scan reported in `-Verbose`; network reasons only on the card (Q1).
 
 ### PR 031: `Select-BloatItem`
@@ -150,7 +153,7 @@ About 9 files.
 | Step | PRs | Kind | Why |
 |---|---|---|---|
 | 1 | **020, 021** | **Wave 1** | both depend only on merged work; 020 touches only the task collector, 021 only new files |
-| 2 | **022, 023, 024, 025, 026** | **Wave 2** | each depends only on 021 (merged by then); all new files, no shared code or test files (shared builders are written in 021 and only read here) |
+| 2 | **022, 023, 024, 025, 026** | **Wave 2** | each depends only on 021 (merged by then); no shared code or test files (shared builders are written in 021 and only read here). Confirmed by the plans: the signer-vs-company check moved from 022 to 025 so no helper is shared; 023 alone touches `lolbins.json`, 025 alone `Get-BkProgramFile` |
 | 3 | 027 | serial | runs every wave-2 family |
 | 4 | **028, 029** | **Wave 3** | both depend only on 027; 029 is tests only with its own fixture, no file in common with 028 |
 | 5 | 030 | serial | changes `Get-BkInfoCard` after 028 |
