@@ -401,7 +401,8 @@ Describe 'Get-BkScheduledTask' {
         }
     }
 
-    Context 'one damaged task' {        BeforeAll {
+    Context 'one damaged task' {
+        BeforeAll {
             # A row missing its Principal property: strict mode throws when it is read.
             $script:Damaged = [pscustomobject]@{ TaskName = 'FakeDamaged'; TaskPath = '\'; State = 3 }
             Mock -CommandName Get-BkCimInstance -ModuleName BloatKiller -MockWith { @($script:Damaged) + $script:Tasks }
