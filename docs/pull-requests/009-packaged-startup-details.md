@@ -152,7 +152,7 @@ Per packaged entry: one native lookup, one manifest read (tens of KB), one XML p
 
 Reviews run: built-in code review (high), then standards and spec review by two read-only sub-agents. Nothing was run against your machine; both sub-agents ran only the mocked tests.
 
-### Code review: fixed (commit `b711152`)
+### Code review: fixed (commit `b65da1f`)
 | Finding | Fix |
 |---|---|
 | A sparse package (manifest with `AllowExternalContent`) runs a program from the app's own folder, so joining `Executable` to the package folder gives a wrong path | No path for those, with a verbose message; `FakeSparse.xml` tests it |

@@ -130,7 +130,7 @@ Listing programs: one read per Uninstall entry, typically a few hundred (**unkno
 
 Reviews run: built-in code review (high), then standards and spec review by two read-only sub-agents. Nothing was run against your machine.
 
-### Code review: fixed (commit `ca519e9`)
+### Code review: fixed (commit `5fb8422`)
 | Finding | Fix |
 |---|---|
 | An uninstaller or icon in Downloads or Temp made its program the "owner" of every file there, hiding PLAN §4.3's "no installed owner" warning sign | Temp, Downloads, Desktop and folders inside them never claim files; more broad folders added (`C:\Users`, Public, Common Files, the Installer cache) |

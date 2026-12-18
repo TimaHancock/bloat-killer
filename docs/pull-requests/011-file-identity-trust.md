@@ -147,7 +147,7 @@ Per card: one file stat, one version read, one signature check (catalog-signed f
 
 Reviews run: built-in code review (high), then standards and spec review by two read-only sub-agents. Nothing was run against your machine.
 
-### Code review: fixed (commit `6e3554e`)
+### Code review: fixed (commit `4c5550a`)
 | Finding | Fix |
 |---|---|
 | The signer name was parsed from the subject text: a crafted certificate (`O="Evil, CN=Microsoft Windows,", CN=Evil Corp`) would show as signed by "Microsoft Windows" | The adapter asks Windows for each certificate's name (`GetNameInfo`); nothing parses subjects. Tested with made-up certificates built in memory (nothing written to a certificate store) |

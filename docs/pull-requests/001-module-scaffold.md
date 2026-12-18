@@ -1,6 +1,6 @@
 # PR 001 — Module scaffold
 
-**Status:** ✅ Merged into `main` (7d1ff82)
+**Status:** ✅ Merged into `main` (adc39a4)
 **Phase:** 1 (skeleton + collectors)
 **Goal:** An empty module that imports cleanly on PowerShell 5.1 and 7, has one harmless command you can run, and has test and lint tooling, so every later PR has a base to build on.
 
