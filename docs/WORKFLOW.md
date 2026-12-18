@@ -42,6 +42,7 @@ The profiles are generic; this project's rules go in each brief:
 3. **Decisions inside the approved scope** (PLAN.md): Claude picks the recommended option and records it under **Decisions made for you**. You can reverse any of them at the epic test.
 4. **Implement** on `pr/NNN-*`, branched from the epic branch (the `implementer` agent).
 5. **Gates** (the `gate-runner` agent; the main session names the mutations to try, from the plan's edge cases): tests pass on PowerShell 5.1 and 7, the linter reports nothing, and a mutation check (deliberately breaking key logic) shows each edge case is caught by a test.
+   The brief asks for pass or fail per mutation, not the failing test's name: Epic 03 PR 021's gates took 42 minutes because the 15 mutations ran three times, once more for each request for names. The agent runs both shells and the linter in parallel and all mutations in one in-process script (profile in claude-pack). A mutation reported MISSED is spot-checked by the main session before it counts.
 6. **PR review:**
    - the built-in `code-review` skill, for correctness bugs
    - `standards-spec-review`: two reviewers that each start with a fresh context, one checking the conventions in PR 001 §3.5 and the linter settings, the other checking the PR plan
