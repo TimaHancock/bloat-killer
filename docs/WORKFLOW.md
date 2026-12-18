@@ -62,6 +62,7 @@ PRs that share no code, only release chores, may run as a wave:
 - Wave membership is decided when the epic outline is written: PRs whose *Depends on* names only earlier merged work, and whose file lists (code and tests) don't overlap. One `planner` call writes and reviews the plans of the whole wave.
 - Each wave PR is implemented by its own `implementer` in an `isolation: worktree` copy off the epic branch. Release chores are reserved, so the manifest, changelog and version never conflict.
 - Gates and reviews run per PR as usual. The main session merges the PRs one at a time, applying the release chores each time; if a merge conflicts, it stops that PR and tells you rather than resolving it silently.
+- **At most two agents at a time** (from 2026-12-17): five implementers in parallel, each running test suites, overloaded the CPU of the machine used for Epic 03. Split a bigger wave into pairs.
 - PRs that depend on the wave wait for it. Whether it paid off is judged at the Epic 03 handoff from the usage log.
 
 ### Usage log (to measure what the changes save)
@@ -90,5 +91,5 @@ Questions that don't block the work wait for the epic handoff, with the recommen
 | (Phase 1, first half) | 001 scaffold, 002 process collector | ✅ Tested by you, merged |
 | **01 — Read-only collectors** | 003 services, 004 startup items, 005 scheduled tasks, 006 `Invoke-BloatScan`, 007 registry helper and timings, 008–009 Store-app startup entries | ✅ Tested by you, merged: [handoff](epics/01-collectors.md) |
 | **02 — Enrichment + context card (Phase 2)** | 010 (Epic 01 follow-up), 011–019 | ✅ Tested by you, merged: [handoff](epics/02-enrichment.md) |
-| 03 — Indicators, verdicts, report (Phase 3) | to be planned: [staging note](epics/03-indicators-verdicts.md) | 📋 Staged |
+| 03 — Indicators, verdicts, report (Phase 3) | 020-021 merged; 022-026 in progress; 027-032 planned or outlined: [epic doc](epics/03-indicators-verdicts.md) | ⏸️ Paused (moving computers) |
 | 04 — Actions, restore, drift (Phase 4) | to be planned | |

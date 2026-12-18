@@ -1,15 +1,33 @@
 # Epic 03: indicators, verdicts and report (Phase 3)
 
-**Status:** 📝 Outlined (below), PRs not planned yet. Branch `epic/03-indicators-verdicts` (from `main` after Epic 02).
+**Status:** ⏸️ Paused 2026-12-17 to move to a new computer: wave 1 merged, wave 2 interrupted mid-build (see *Where development stopped*). Branch `epic/03-indicators-verdicts` (from `main` after Epic 02).
 **Goal (PLAN §7):** `Get-BkIndicators`, rule JSON files, the verdict engine, the HTML report and `Select-BloatItem`. Done when every fixture case (clean, bloat, PUP, masquerade, LOLBin, spawner, protected) gets the expected verdict and reasons. The card's Knowledge base and Verdict sections ("not assessed yet" today) get filled.
 
 > **Read-only.** Nothing in this epic changes your computer: it judges what the scan and the card already read. The AI runs only mocked tests on made-up data.
 
-## Next steps, in order
-1. ~~Start a fresh session~~ and ~~epic outline~~: done (this file, `planner` agent).
-2. ~~Open decision~~ Settled: PLAN §2 now says `Get-BloatInfo` is by name or from the pipeline (no `-Id`/`-Service`).
-3. **Wave 1** (PRs 020, 021): one `planner` call plans and reviews both; one `implementer` each, in worktrees. Questions Q1-Q4 (§5) don't block wave 1.
-4. Then the waves and serial PRs in the order of §3. Per PR, follow WORKFLOW.md: `gate-runner` for gates; `standards-reviewer`, `spec-reviewer` and the built-in `code-review` for review; the main session applies the release chores at merge. Paste the standing brief into every agent prompt, and record each agent's tokens in the PR plan's **Usage** line. The Epic 03 handoff compares the serial PRs with the waves.
+## Where development stopped (2026-12-17)
+Development was stopped cleanly to move to a new computer. Nothing is half-merged: the epic branch holds only reviewed, gated work.
+
+| Branch | State | Next action |
+|---|---|---|
+| `epic/03-indicators-verdicts` | PRs 020 (0.15.1) and 021 (0.16.0) merged with release chores; plans for 022-027 committed; Q1/Q2 settled (§5) | resume here |
+| `pr/020-faster-task-reading`, `pr/021-rule-files-loader` | merged | can be deleted after the push |
+| `pr/022-indicators-file-trust` | signature and location families committed; footprint family and two test edits in a **WIP commit, untested** | re-run its tests, finish the plan, then gates |
+| `pr/023-indicators-name-command-line` | edit-distance helper, masquerade, the `lolbins.json` Temp-path fix and LOLBin family committed; the implementer had not reported | check against the plan, run tests, then gates |
+| `pr/024-indicators-process-behaviour` | parent, network and idle families in a **WIP commit, untested** (nothing committed by the implementer) | re-run tests, finish, then gates |
+| `pr/025-indicators-persistence-vendor` | `Get-BkProgramFile -NoSearch` and the persistence family committed; vendor family in a **WIP commit, untested** | re-run tests, finish, then gates |
+| `pr/026-knowledge-defender` | `Get-BkKnowledgeEntry` and `Get-BkThreatDetection` committed; Defender indicator in a **WIP commit, untested** | re-run tests, finish, then gates |
+
+**Why it stopped:** the five wave-2 implementers ran at once, plus their test runs, and overloaded the CPU; then all five lost the network (API unreachable) and ended mid-task. **Lesson for the trial:** run at most **two agents at a time** on this kind of machine (see WORKFLOW.md *Parallel waves*). Finish wave 2 one or two PRs at a time.
+
+**To resume on the new computer:**
+1. Clone, `git checkout epic/03-indicators-verdicts`, and fetch the `pr/022`-`pr/026` branches.
+2. Install: PowerShell 7 and Windows PowerShell 5.1, Pester 5.5 or later (not 6), PSScriptAnalyzer; and claude-pack (`C:\dev\claude-pack\install.ps1`) for the agents (`planner`, `implementer`, `gate-runner`, reviewers). The gate-runner profile was changed on 2026-12-17 (parallel gates, one in-process mutation script, pass/fail only); claude-pack commit 53b83ad.
+3. Run the full suite on both shells once on `epic/03-indicators-verdicts` to confirm the new machine (expect 1066 passing).
+4. Per wave-2 branch: an `implementer` finishes it against its plan (each WIP commit says what was saved), then gates, reviews, merge, release chores, as in WORKFLOW.md. 023's plan sync is already done (the dash fix is in 021).
+5. Then 027 (planned: `docs/pull-requests/027-indicators-verdict-engine.md`; plan sync against the merged 022-026 first), then the order in §3.
+
+**Measured so far (for the serial vs wave comparison):** 020 gates 10 min; 021 gates 42 min with the old gate-runner (mutations ran three times), about 6 min with the new one. Tokens per agent are in each plan's Usage line (020, 021). Planner: outline 135,860; wave 1 plans 141,633; wave 2 plans 254,313; PR 027 plan 178,745. Wave 2 implementers: no usage recorded (ended by the error).
 
 ## Carried in from Epic 02
 - **Scheduled-task reading takes 27.9 s of the 31.7 s task scan** (the Windows query is 3.8 s). Candidate first PR: read tasks through `Schedule.Service` (considered in PR 010), keeping every field the same; the existing collector tests are the safety net. Good wave candidate (touches only the task collector). *Outline: PR 020; see its note on which fix to try first.*
