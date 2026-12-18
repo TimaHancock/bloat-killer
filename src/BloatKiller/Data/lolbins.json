@@ -55,7 +55,7 @@
         "wscript.exe",
         "cscript.exe"
       ],
-      "ArgumentPattern": "\\\\Temp\\\\[^\\s\"]*\\.(vbs|vbe|js|jse|wsf)",
+      "ArgumentPattern": "\\\\Temp\\\\[^\"]*?\\.(vbs|vbe|jse|js|wsf)\\b",
       "Reason": "A script host running a script from a Temp folder."
     }
   ]
