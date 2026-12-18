@@ -3,6 +3,11 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.15.1] - Unreleased
+
+### Changed
+- Scheduled tasks are read faster: each trigger's and action's kind is taken from a field the object carries, instead of asking for its full CIM class. Output unchanged (PR 020).
+
 ## [0.15.0] - Unreleased
 
 ### Added

@@ -179,8 +179,12 @@ Every branch of the new `$classOf` has a test: `CimSystemProperties` present (sn
 
 ## 12. PR review
 
-(empty until the PR is reviewed)
+- **Gates:** 982 tests pass on pwsh 7 and on 5.1; lint clean; all seven mutations caught. (The gate-runner reported mutation b as missed; the main session re-applied it correctly, 33 of 41 tests failed, so it is caught.)
+- **standards-reviewer:** one hard finding, a `Context` line and `BeforeAll {` joined onto one line in the test file. Fixed in b902271. Two judgement calls: a stray blank line removed (restored); near-identical task shells in two new contexts (left, two uses of four lines).
+- **spec-reviewer:** nothing missing. The implementer's deviations (null `Repetition` on the in-memory object, 22 fixture entries not 23) are acceptable; the plan's 23 was a miscount (the 23rd match is the `_note`).
+- **code-review (medium):** two nits, left. (1) A `CimSystemProperties` object with no `ClassName` member would make strict mode skip the task; real CIM objects always have it. (2) The live shape of nested instances can only be confirmed at your epic re-test (already in section 7).
+- **blast-radius:** not needed; the change is inside one collector.
 
 ---
 
-**Usage:**
+**Usage:** implementer 70,255; gate-runner 72,198 (plus 40,650 for an interim report); standards-reviewer 51,484; spec-reviewer 50,651; planner 141,633 (shared with PR 021; outline 135,860 is epic-level). Code-review ran in the main session (not metered here).
